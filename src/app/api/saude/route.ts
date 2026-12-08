@@ -39,8 +39,21 @@ export async function GET(request: Request) {
   if (fila.error) problemas.push("fila do WhatsApp sem resposta do banco");
   else if ((fila.count ?? 0) > 0) problemas.push(`${fila.count} conversa(s) do WhatsApp esperando há mais de ${FILA_PARADA_MIN} min`);
 
+  // configuração do WhatsApp sem nenhum segredo (só "tem ou não tem"), pra conferir o Environment
+  const whatsapp = {
+    ligado: process.env.BOT_LIGADO === "true",
+    evolution: Boolean(process.env.EVOLUTION_URL && process.env.EVOLUTION_APIKEY),
+    instancia: process.env.EVOLUTION_INSTANCIA || "Gestao Pec",
+    token_webhook: Boolean(process.env.WHATSAPP_WEBHOOK_TOKEN),
+    piloto: (process.env.BOT_SO_TELEFONES || "").split(",").filter((t) => t.trim()).length || "todos",
+    ia: Boolean(process.env.OPENAI_API_KEY) && process.env.BOT_ATENDENTE !== "eco",
+  };
+  if (whatsapp.ligado && (!whatsapp.evolution || !whatsapp.token_webhook)) {
+    problemas.push("BOT_LIGADO=true sem EVOLUTION_URL/EVOLUTION_APIKEY ou WHATSAPP_WEBHOOK_TOKEN");
+  }
+
   return NextResponse.json(
-    { ok: problemas.length === 0, versao, problemas },
+    { ok: problemas.length === 0, versao, problemas, whatsapp },
     { status: problemas.length ? 503 : 200, headers: { "Cache-Control": "no-store" } },
   );
 }

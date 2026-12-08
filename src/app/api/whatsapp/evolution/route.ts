@@ -27,11 +27,19 @@ function liberadoNoPiloto(remoteJid: string) {
   return !lista.length || lista.map(chaveTelefone).includes(chaveTelefone(remoteJid));
 }
 
+// mensagem que não entra na fila: o motivo vai pro log do Easypanel (ajuda a configurar o piloto).
+// Envio do próprio número é o caso comum (as respostas do bot voltam pelo webhook): não polui o log.
+function ignorar(motivo: string) {
+  if (motivo !== "enviada pelo próprio número") console.info(`[bot] webhook ignorado: ${motivo}`);
+  return NextResponse.json({ ignorada: motivo });
+}
+
 export async function POST(request: Request) {
   if (!tokenCerto(new URL(request.url).searchParams.get("token"))) {
+    console.warn("[bot] webhook recusado: token ausente ou diferente de WHATSAPP_WEBHOOK_TOKEN");
     return NextResponse.json({ error: "não autorizado" }, { status: 401 });
   }
-  if (process.env.BOT_LIGADO !== "true") return NextResponse.json({ ignorada: "bot desligado" });
+  if (process.env.BOT_LIGADO !== "true") return ignorar("bot desligado (BOT_LIGADO)");
 
   let corpo: unknown;
   try {
@@ -41,9 +49,9 @@ export async function POST(request: Request) {
   }
 
   const leitura = lerWebhookEvolution(corpo, instanciaEvolution());
-  if (!leitura.aceita) return NextResponse.json({ ignorada: leitura.motivo });
+  if (!leitura.aceita) return ignorar(leitura.motivo);
   const m = leitura.mensagem;
-  if (!liberadoNoPiloto(m.remoteJid)) return NextResponse.json({ ignorada: "fora do piloto" });
+  if (!liberadoNoPiloto(m.remoteJid)) return ignorar(`fora do piloto (${chaveTelefone(m.remoteJid)})`);
 
   const { data, error } = await createServiceClient().rpc("bot_receber_mensagem", {
     p_remote_jid: m.remoteJid,
