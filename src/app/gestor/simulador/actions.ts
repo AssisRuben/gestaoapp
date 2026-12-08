@@ -45,7 +45,11 @@ export async function lerConversaSimulada(telefone: string): Promise<MensagemSim
     .eq("telefone", chaveTelefone(telefone))
     .order("id", { ascending: false })
     .limit(40);
-  return (data ?? []).reverse().map((m) => ({
+  // saída sem texto = silêncio por limite diário (marca o lote como encerrado): não é balão
+  return (data ?? [])
+    .filter((m) => m.direcao === "entrada" || m.texto)
+    .reverse()
+    .map((m) => ({
     id: m.id,
     direcao: m.direcao,
     texto: m.texto ?? "",

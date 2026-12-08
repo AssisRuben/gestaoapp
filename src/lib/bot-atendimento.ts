@@ -195,6 +195,18 @@ export async function atenderConversa(conversa: Conversa, atendente: Atendente) 
       if (error) console.error("[bot] limite", error.message); // falha no banco não trava o atendimento
       else if (limite?.ok === false) {
         if (limite.avisar) await responder(db, conversa, lote, { texto: limite.mensagem, intencao: "limite_diario" });
+        else {
+          // silêncio: uma saída sem texto marca o lote como encerrado — senão essas mensagens entram
+          // no próximo atendimento (ex.: no dia seguinte, junto com a mensagem nova). Saída sem texto
+          // não aparece no histórico nem no simulador.
+          await db.from("bot_mensagens").insert({
+            telefone: conversa.telefone,
+            propriedade_id: conversa.propriedade_id,
+            direcao: "saida",
+            tipo: "texto",
+            texto: null,
+          });
+        }
         return await concluir(db, conversa);
       }
     }
