@@ -28,7 +28,10 @@ export async function rodarAgente(p: {
 }): Promise<{ texto: string | null; chamadas: Chamada[]; motivo: string }> {
   const input: Item[] = [
     { role: "developer", content: p.contexto },
-    ...p.historico.map((h) => ({ role: h.direcao === "entrada" ? "user" : "assistant", content: h.texto })),
+    ...p.historico.map((h) => ({
+      role: h.direcao === "entrada" ? "user" : "assistant",
+      content: h.direcao === "saida" ? encurtarResposta(h.texto) : h.texto,
+    })),
     { role: "user", content: p.mensagem },
   ];
   const chamadas: Chamada[] = p.chamadas ?? [];
@@ -73,6 +76,20 @@ export async function rodarAgente(p: {
     }
   }
   return { texto: null, chamadas, motivo: "voltas demais" };
+}
+
+export const LIMITE_HISTORICO = 300;
+export const MARCA_OMITIDA = "… [resposta longa omitida — pra dado atual, consulte de novo]";
+
+/**
+ * Resposta antiga longa entra no histórico só com o começo. Com o relatório inteiro à mão, o modelo
+ * copiava a resposta anterior em vez de consultar (lento e com dado velho: "relatório reprodutivo"
+ * repetido em 08/12/2026 levou 15 s sem nenhuma consulta). Menos texto também deixa cada volta mais rápida.
+ */
+export function encurtarResposta(texto: string) {
+  if (texto.length <= LIMITE_HISTORICO) return texto;
+  const corte = texto.lastIndexOf(" ", 200);
+  return texto.slice(0, corte > 100 ? corte : 200).trimEnd() + MARCA_OMITIDA;
 }
 
 /** Formato do WhatsApp: negrito com um asterisco, sem títulos markdown, tamanho limitado. */

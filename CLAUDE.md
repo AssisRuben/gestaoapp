@@ -809,7 +809,9 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   se na 1ª volta o modelo pede UMA consulta de texto pronto (consultar_vaca, relatorio,
   consultar_financeiro) e ela dá certo, o texto do banco vai pro produtor sem a 2ª volta (`passarDireto`;
   pergunta por áudio pede a versão curta do banco). Registros sempre voltam pro modelo (pode haver passo
-  seguinte, ex.: cadastrar e depois registrar o parto).
+  seguinte, ex.: cadastrar e depois registrar o parto). Resposta antiga do bot com mais de 300 letras entra no
+  histórico só com o começo (`encurtarResposta`): com ela inteira, o modelo copiava o relatório anterior em
+  vez de consultar (lento e com dado velho).
 - Ensaio com IA de verdade: `node scripts/ensaio-bot.mjs --telefone <Fazenda Teste> --grava` (precisa de
   um site rodando com a fila e a chave, no mesmo banco); mostra resposta e ferramentas de cada caso.
 - Simulador: `/gestor/simulador` (link na aba Agente). remoteJid `simulador:<telefone>`: nada sai pelo

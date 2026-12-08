@@ -208,4 +208,20 @@ m = modeloFalso([[pedido("consultar_vaca", { vaca: "Mimoza" })], [fala("Você qu
 r = await ag.rodarAgente({ contexto: "", historico: [], mensagem: "x", chamarModelo: m.chamar, executar: execRel, passarDireto: pronto });
 ok(r.motivo === "fim" && m.vistos.length === 2, "consulta que falhou volta pro modelo (ele pergunta)");
 
+
+// resposta antiga longa entra cortada no histórico: sem ela inteira, o modelo consulta de novo
+const longa = "*Reprodução do rebanho*\nPrevisão de parto (12):\n" + Array.from({ length: 30 }, (_, i) => `- vaca ${i} — parto em 03/02/2027`).join("\n");
+const curta = ag.encurtarResposta(longa);
+ok(curta.endsWith(ag.MARCA_OMITIDA) && curta.length < 300 && curta.startsWith("*Reprodução do rebanho*"), "resposta longa: só o começo + a marca");
+ok(ag.encurtarResposta("Registrado 10 L da vaca 1.") === "Registrado 10 L da vaca 1.", "resposta curta fica inteira");
+m = modeloFalso([[fala("ok")]]);
+await ag.rodarAgente({
+  contexto: "",
+  historico: [{ direcao: "entrada", texto: longa }, { direcao: "saida", texto: longa }],
+  mensagem: "relatório reprodutivo",
+  chamarModelo: m.chamar,
+  executar,
+});
+ok(m.vistos[0][1].content === longa && m.vistos[0][2].content.endsWith(ag.MARCA_OMITIDA), "só a resposta do bot é cortada; a mensagem do produtor fica inteira");
+
 terminar("bot.test.mjs");
