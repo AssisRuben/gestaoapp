@@ -44,6 +44,14 @@ jobs:
         with:
           ref: ${{ env.SHA }}
 
+      # antes do build: o diagnóstico vira anotação, legível no resumo da execução (sem o valor)
+      - name: Conferir os secrets do build
+        if: env.TEM_CHAVES == 'true'
+        run: sh docker/build.sh conferir
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
       - uses: docker/setup-buildx-action@v4
         if: env.TEM_CHAVES == 'true'
 
