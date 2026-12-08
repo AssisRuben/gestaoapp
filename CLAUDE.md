@@ -764,6 +764,23 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   `bot_confirmar_exclusao` (chamada pelo código no SIM/NÃO, nunca pela IA) apaga ou cancela.
 - Tabelas com RLS e sem policy; funções só da service role. `telefone` dessas tabelas = `_telefone_chave`.
 
+## WhatsApp dentro do site — fase 2: núcleo (src/lib/bot-*.ts)
+
+- Webhook `POST /api/whatsapp/evolution?token=…` (público no `proxy.ts`; confere o token e a instância):
+  grava na fila e acorda o worker. Ignora tudo enquanto `BOT_LIGADO` não for `true`; `BOT_SO_TELEFONES`
+  restringe o piloto. Ignora `fromMe` sempre (as respostas do bot voltam pelo webhook e virariam laço).
+- Worker em `src/instrumentation.ts` → `bot-fila.ts` (estado em globalThis: instrumentation e rotas são
+  pacotes separados). `bot-atendimento.ts` atende uma conversa: baixa/transcreve áudio, guarda foto no
+  bucket `botijao`, SIM/NÃO de exclusão sem IA (qualquer outra resposta cancela a pendência), foto sem
+  legenda, limite diário (uma vez por lote), resposta em áudio se a última mensagem foi áudio, grava a
+  saída em `bot_mensagens` e o log em `interacoes_log`; erro → tenta de novo (15 s, 30 s) e na 3ª avisa.
+- O atendente da fase 2 é um ECO (`atendenteEco`); a fase 3 troca pelo agente em `bot-fila.ts`.
+- Simulador: `/gestor/simulador` (link na aba Agente). remoteJid `simulador:<telefone>`: nada sai pelo
+  WhatsApp, mas o que for registrado grava de verdade e conta no limite da fazenda.
+- Variáveis no Easypanel: `OPENAI_API_KEY`, `EVOLUTION_URL`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCIA`,
+  `WHATSAPP_WEBHOOK_TOKEN`, `BOT_LIGADO`, `BOT_SO_TELEFONES`, `BOT_FILA`. A 0075 precisa estar no banco
+  antes do deploy (sem ela o worker só registra o erro no log).
+
 ## Cobertura atual (0038_cobertura_atual.sql)
 
 - "Pra secar", "partos previstos" e "aguardando diagnóstico" usam só a **cobertura atual** de cada

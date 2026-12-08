@@ -7,6 +7,8 @@ const PUBLIC_PATHS = [
   "/redefinir-senha",
   "/auth/confirm",
   "/auth/callback",
+  // webhook da Evolution: quem chama é o servidor do WhatsApp (sem sessão); a rota confere o token
+  "/api/whatsapp",
 ];
 
 export async function proxy(request: NextRequest) {

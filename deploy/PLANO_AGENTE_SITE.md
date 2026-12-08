@@ -78,23 +78,28 @@ Nada muda nas regras: as ferramentas chamam as `bot_*` de hoje.
 ## 4. Código no site
 
 ```
-src/instrumentation.ts            liga o worker só no runtime Node
-src/lib/bot/fila.ts               volta do worker: pega, atende, conclui, tentativa com espera
-src/lib/bot/evolution.ts          enviar texto, baixar mídia (getBase64FromMediaMessage)
-src/lib/bot/audio.ts              Whisper (whisper-1, pt)
-src/lib/bot/agente.ts             regras, histórico, laço de ferramentas (máx. 8 voltas)
-src/lib/bot/ferramentas.ts        definição + execução; telefone vem da conversa, nunca do modelo
-src/lib/bot/regras.ts             texto das regras e o jeito de escrever
-src/app/api/whatsapp/evolution/route.ts   webhook
-src/app/gestor/simulador/         conversar como uma fazenda sem WhatsApp (só gestor; testes)
+src/instrumentation.ts            liga o worker só no runtime Node (BOT_FILA=false desliga)
+src/lib/bot-mensagens.ts          puro (testado): leitura do webhook, chave do telefone, SIM/NÃO, lote
+src/lib/bot-fila.ts               worker: acorda com mensagem nova + volta a cada 10 s; 3 conversas por vez
+src/lib/bot-atendimento.ts        uma conversa: mídia, SIM/NÃO, foto sem legenda, limite, resposta, log, erro
+src/lib/bot-evolution.ts          enviar texto/áudio, baixar mídia (getBase64FromMediaMessage)
+src/lib/bot-audio.ts              Whisper (whisper-1, pt) e resposta falada (gpt-4o-mini-tts, voz do n8n)
+src/lib/bot-agente.ts             (fase 3) regras, histórico, laço de ferramentas (máx. 8 voltas)
+src/lib/bot-ferramentas.ts        (fase 3) definição + execução; telefone vem da conversa, nunca do modelo
+src/app/api/whatsapp/evolution/route.ts   webhook (?token=WHATSAPP_WEBHOOK_TOKEN)
+src/app/gestor/simulador/         conversar como uma fazenda sem WhatsApp (só gestor; link na aba Agente)
 ```
 
 Variáveis no Easypanel: `OPENAI_API_KEY`, `IA_MODELO`, `EVOLUTION_URL`, `EVOLUTION_APIKEY`,
-`EVOLUTION_INSTANCIA` (= "Gestao Pec"), `WHATSAPP_WEBHOOK_TOKEN`, `BOT_LIGADO` (true | false),
-`BOT_SO_TELEFONES` (lista pro piloto; vazio = todos).
+`EVOLUTION_INSTANCIA` (= "Gestao Pec"), `WHATSAPP_WEBHOOK_TOKEN`, `BOT_LIGADO` (true liga o webhook;
+sem ele, o webhook ignora tudo), `BOT_SO_TELEFONES` (lista pro piloto; vazio = todos), `BOT_FILA`
+(false desliga o worker).
 
-Dependência nova: só o SDK `openai`. Sem MCP (o lavaFL usa MCP pra trocar de provedor; aqui uma
-lista de funções basta).
+Sem dependência nova: OpenAI e Evolution por fetch. Sem MCP (o lavaFL usa MCP pra trocar de provedor;
+aqui uma lista de funções basta).
+
+O bot de hoje responde EM ÁUDIO quando a pergunta veio por áudio (TTS no n8n); o site faz igual
+(última mensagem do lote em áudio → resposta falada; falhou o áudio, vai por texto).
 
 ## 5. Ferramentas do agente
 

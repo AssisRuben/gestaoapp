@@ -33,6 +33,10 @@ const INTENCAO_LABEL: Record<string, string> = {
   erro: "Erro no sistema",
   // gravada pelo workflow de lembretes diários (fazenda-leite-lembretes.json)
   lembrete: "Lembrete enviado",
+  // atendimento no site (src/lib/bot-atendimento.ts)
+  limite_diario: "Limite diário atingido",
+  foto_sem_legenda: "Foto sem legenda",
+  eco: "Teste do atendimento no site",
 };
 
 // "outro" é o que o classificador devolve quando não reconhece o pedido
