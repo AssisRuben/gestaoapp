@@ -132,8 +132,13 @@ async function executarFerramenta(db: Db, telefone: string, nome: string, a: Arg
         }),
       );
 
-    case "listar_vacas":
-      return chamarRpc(db, "bot_listar_vacas", { ...tel, p_filtro: txt(a.filtro) ?? "todas" });
+    case "listar_vacas": {
+      const r = await chamarRpc(db, "bot_listar_vacas", { ...tel, p_filtro: txt(a.filtro) ?? "todas" });
+      // rótulo pronto ("vaca 14" / "vaca 102 · Mimosa"): o modelo copia em vez de montar (escrevia "vaca 14 · (…)")
+      const j = JSON.parse(r) as { vacas?: { numero: number; nome?: string; rotulo?: string }[] };
+      for (const v of j.vacas ?? []) v.rotulo = v.nome ? `vaca ${v.numero} · ${v.nome}` : `vaca ${v.numero}`;
+      return JSON.stringify(j);
+    }
 
     case "relatorio": {
       const tipos: Record<string, string> = {
