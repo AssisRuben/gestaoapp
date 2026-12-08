@@ -1,0 +1,92 @@
+# Monta a imagem do site e publica em ghcr.io/assisruben/gestaoapp (deploy/README.md). Roda depois
+# que a Verificação (lint, tipos, testes, build) passa no main — commit com ✗ nunca vira imagem.
+# Com o secret EASYPANEL_DEPLOY_URL, também implanta no Easypanel e espera a versão nova responder.
+#
+# Secrets do repositório (Settings → Secrets and variables → Actions):
+#   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY — vão pro build (públicas de qualquer jeito)
+#   EASYPANEL_DEPLOY_URL (opcional) — webhook de deploy do app no Easypanel
+name: Imagem Docker
+
+on:
+  workflow_run:
+    workflows: ["Verificação"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: imagem
+  cancel-in-progress: true
+
+jobs:
+  imagem:
+    # manual, ou a Verificação de um push no main que passou
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      DEPLOY_URL: ${{ secrets.EASYPANEL_DEPLOY_URL }}
+      SITE: https://gestaopec.com.br
+      # sem os secrets do build ainda (deploy/README.md, "Configurar"): avisa e não monta
+      TEM_CHAVES: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL != '' && secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY != '' }}
+    steps:
+      - name: Secrets do build
+        if: env.TEM_CHAVES != 'true'
+        run: echo "::warning::Cadastre NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY nos secrets do repositório (deploy/README.md). Imagem não montada."
+
+      - uses: actions/checkout@v5
+        if: env.TEM_CHAVES == 'true'
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: docker/setup-buildx-action@v4
+        if: env.TEM_CHAVES == 'true'
+
+      - uses: docker/login-action@v4
+        if: env.TEM_CHAVES == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        if: env.TEM_CHAVES == 'true'
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          # um manifesto só (sem attestation): o Docker Swarm do Easypanel entende sem rodeios
+          provenance: false
+          sbom: false
+          build-args: |
+            VERSAO=${{ env.SHA }}
+            NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          tags: |
+            ghcr.io/assisruben/gestaoapp:latest
+            ghcr.io/assisruben/gestaoapp:${{ env.SHA }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Implantar no Easypanel
+        if: env.TEM_CHAVES == 'true' && env.DEPLOY_URL != ''
+        run: curl -fsS -m 30 -X POST "$DEPLOY_URL" -o /dev/null
+
+      # o Easypanel pode dizer "Success" com o app fora do ar: só vale quando o site responde com este commit
+      - name: Conferir se a versão nova está no ar
+        if: env.TEM_CHAVES == 'true' && env.DEPLOY_URL != ''
+        run: |
+          for i in $(seq 1 36); do
+            v=$(curl -fsS -m 10 "$SITE/api/saude?vivo=1" | grep -o '"versao":"[^"]*"' | cut -d'"' -f4 || true)
+            if [ "$v" = "$SHA" ]; then echo "No ar: $v"; exit 0; fi
+            echo "Aguardando... no ar agora: ${v:-fora do ar ou versão antiga}"
+            sleep 10
+          done
+          echo "::error::A versão nova não entrou no ar em 6 minutos. Veja o app no Easypanel."
+          exit 1

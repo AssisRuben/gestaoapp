@@ -209,10 +209,10 @@ fila no banco já permite separar depois, com `BOT_FILA=false` no site e um proc
    antes de decidir. No código: um provedor novo em `bot-whatsapp.ts` (`WHATSAPP_PROVEDOR`) e um
    webhook `/api/whatsapp/oficial`; a fila e o agente não mudam. Referência: lavaFL
    (`src/lib/whatsapp/provedores.ts`).
-2. **Deploy por imagem**: `Dockerfile` do projeto (chaves só na hora de subir, nunca no build — hoje a
+2. **Deploy por imagem** (feito em 08/12/2026; falta configurar o Easypanel — deploy/README.md): `Dockerfile` do projeto (chaves só na hora de subir, nunca no build — hoje a
    service role fica gravada na imagem do Nixpacks, ver `deploy/README.md`); GitHub Actions monta a
    imagem depois de lint/tipos/testes e publica no GHCR; o Easypanel roda a imagem (deploy num clique
    ou pelo webhook de deploy). Referência: lavaFL (`Dockerfile`, `.github/workflows/imagem.yml`).
-3. **Monitoramento**: `GET /api/saude` (banco responde; nenhuma conversa esperando resposta há mais de
+3. **Monitoramento**: `GET /api/saude` (feito em 08/12/2026) (banco responde; nenhuma conversa esperando resposta há mais de
    2 minutos) e um monitor externo gratuito (UptimeRobot ou Better Stack) avisando por e-mail.
 4. **Limpeza**: depois da troca, desligar n8n e Redis na VPS.

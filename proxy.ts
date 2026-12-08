@@ -9,6 +9,8 @@ const PUBLIC_PATHS = [
   "/auth/callback",
   // webhook da Evolution: quem chama é o servidor do WhatsApp (sem sessão); a rota confere o token
   "/api/whatsapp",
+  // saúde do site: healthcheck do contêiner, monitor externo e conferência do deploy
+  "/api/saude",
 ];
 
 export async function proxy(request: NextRequest) {
@@ -36,7 +38,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // sw.js e manifest.json precisam chegar como arquivo mesmo sem sessão (senão viram o /login)
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // sw.js e manifest.json precisam chegar como arquivo mesmo sem sessão (senão viram o /login);
+    // api/saude é chamado a cada 30 s pelo healthcheck do contêiner e não precisa de sessão
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|api/saude|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

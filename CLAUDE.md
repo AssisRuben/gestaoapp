@@ -508,6 +508,18 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   por `/auth/confirm` (token_hash).
   `scripts/workflow-homologacao.js` gera as cópias dos workflows sem as credenciais de produção.
 
+## Deploy por imagem (08/12/2026)
+
+- `Dockerfile` (Next `output: "standalone"`) → `.github/workflows/imagem.yml` monta e publica
+  `ghcr.io/assisruben/gestaoapp` depois que a Verificação passa no main; com o secret
+  `EASYPANEL_DEPLOY_URL`, implanta e espera `/api/saude?vivo=1` responder com o commit. Só as
+  `NEXT_PUBLIC_*` entram no build (secrets do GitHub); service role e chaves vão no Environment do
+  Easypanel. Passo a passo e como voltar versão: `deploy/README.md`.
+- `GET /api/saude` (público, fora do proxy): banco + fila do WhatsApp parada há mais de 2 min → 503;
+  `?vivo=1` é o HEALTHCHECK do contêiner (não consulta o banco).
+- Rodar a imagem ou o site no computador contra a produção: `BOT_FILA=false`, senão a fila local
+  disputa as conversas com o site no ar.
+
 ## Backup do banco
 
 - `.github/workflows/backup.yml`: pg_dump diário (03:00 Fortaleza) de public/auth/storage, criptografado

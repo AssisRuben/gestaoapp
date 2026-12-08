@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.github
+.env*
+*.pdf
+capturas-manual
+tests
+supabase
+deploy
+scripts
+AgenteGest*.json
+fazenda-leite-*.json
+*.tsbuildinfo
