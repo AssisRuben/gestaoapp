@@ -17,6 +17,15 @@ export async function GET(request: Request) {
   const versao = process.env.VERSAO || "dev";
   if (new URL(request.url).searchParams.has("vivo")) return NextResponse.json({ ok: true, versao });
 
+  // variável que falta no Environment do Easypanel aparece pelo nome (sem ela o site e a fila quebram)
+  const faltando = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "OPENAI_API_KEY"].filter((v) => !process.env[v]);
+  if (faltando.includes("NEXT_PUBLIC_SUPABASE_URL") || faltando.includes("SUPABASE_SERVICE_ROLE_KEY")) {
+    return NextResponse.json(
+      { ok: false, versao, problemas: [`faltam variáveis no Environment: ${faltando.join(", ")}`] },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const db = createServiceClient();
   const limite = new Date(Date.now() - FILA_PARADA_MIN * 60_000).toISOString();
   const [banco, fila] = await Promise.all([
@@ -25,6 +34,7 @@ export async function GET(request: Request) {
   ]);
 
   const problemas: string[] = [];
+  if (faltando.length) problemas.push(`falta no Environment: ${faltando.join(", ")} (o WhatsApp responde só com o eco)`);
   if (banco.error) problemas.push("banco fora do ar");
   if (fila.error) problemas.push("fila do WhatsApp sem resposta do banco");
   else if ((fila.count ?? 0) > 0) problemas.push(`${fila.count} conversa(s) do WhatsApp esperando há mais de ${FILA_PARADA_MIN} min`);
