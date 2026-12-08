@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { chaveTelefone, lerWebhookEvolution } from "@/lib/bot-mensagens";
-import { enviarTexto, instanciaEvolution } from "@/lib/bot-evolution";
+import { instanciaEvolution } from "@/lib/bot-evolution";
+import { enviarTexto } from "@/lib/bot-whatsapp";
 import { acordarFila } from "@/lib/bot-fila";
 
 // Webhook da Evolution (evento MESSAGES_UPSERT, sem "webhook by events"):

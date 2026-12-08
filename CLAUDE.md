@@ -774,7 +774,26 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   bucket `botijao`, SIM/NÃO de exclusão sem IA (qualquer outra resposta cancela a pendência), foto sem
   legenda, limite diário (uma vez por lote), resposta em áudio se a última mensagem foi áudio, grava a
   saída em `bot_mensagens` e o log em `interacoes_log`; erro → tenta de novo (15 s, 30 s) e na 3ª avisa.
-- O atendente da fase 2 é um ECO (`atendenteEco`); a fase 3 troca pelo agente em `bot-fila.ts`.
+- Sem `OPENAI_API_KEY` (ou com `BOT_ATENDENTE=eco`) o atendente é um ECO (`atendenteEco`), pra testar a fila.
+
+## WhatsApp dentro do site — fase 3: agente (src/lib/bot-agente*.ts)
+
+- `bot-regras.ts`: as regras (vindas do prompt do classificador do n8n) + o contexto da conversa (hoje,
+  fazenda, resposta falada, foto disponível). `bot-ferramentas.ts`: as 18 ferramentas (JSON Schema) e a
+  intenção que cada uma grava no log (os nomes do n8n, pra aba Agente continuar comparável).
+- `bot-agente.ts` (sem rede nem banco): o laço — modelo → ferramentas → modelo, até 8 voltas; erro de
+  ferramenta volta como texto pro modelo. Testado com um modelo falso em `tests/bot.test.mjs`.
+- `bot-agente-openai.ts`: Responses API da OpenAI por fetch (`IA_MODELO`, padrão gpt-5-mini; store
+  false com o raciocínio criptografado) e o executor: cada ferramenta chama uma `bot_*` com o telefone
+  DA CONVERSA. Vaca por nome que não bate exato → `bot_buscar_vaca` devolve os parecidos e o agente
+  pergunta. Parto sem data é recusado pelo executor (o agente pergunta). Botijão usa a última foto não
+  usada da conversa (15 min) e marca `foto_usada`. Nenhuma ferramenta apaga: só `pedir_exclusao`.
+- **Nunca repetir um atendimento que já gravou**: se a IA cai depois de uma ferramenta de registro, ou o
+  WhatsApp não aceita a resposta, a conversa encerra com o resumo do que foi gravado (`resumoDasChamadas`)
+  em vez de voltar pra fila — senão uma despesa, que não é recusada quando repete, entraria em dobro.
+- Envio por `bot-whatsapp.ts` (`WHATSAPP_PROVEDOR`, hoje só `evolution`): a API oficial da Meta entra ali.
+- Ensaio com IA de verdade: `node scripts/ensaio-bot.mjs --telefone <Fazenda Teste> --grava` (precisa de
+  um site rodando com a fila e a chave, no mesmo banco); mostra resposta e ferramentas de cada caso.
 - Simulador: `/gestor/simulador` (link na aba Agente). remoteJid `simulador:<telefone>`: nada sai pelo
   WhatsApp, mas o que for registrado grava de verdade e conta no limite da fazenda.
 - Variáveis no Easypanel: `OPENAI_API_KEY`, `EVOLUTION_URL`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCIA`,

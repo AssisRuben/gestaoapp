@@ -1,6 +1,7 @@
 import "server-only";
 import { createServiceClient } from "./supabase/service";
 import { atenderConversa, atendenteEco, type Atendente, type Conversa } from "./bot-atendimento";
+import { atendenteAgente } from "./bot-agente-openai";
 
 // Worker da fila do WhatsApp (0075), dentro do próprio servidor do site (instrumentation.ts).
 // Acorda quando chega mensagem (acordarFila, chamado pelo webhook e pelo simulador) e, por
@@ -24,8 +25,9 @@ type Estado = {
 const global = globalThis as typeof globalThis & { __gestaopecBotFila?: Estado };
 const estado: Estado = (global.__gestaopecBotFila ??= { rodando: false, deNovo: false });
 
-// fase 2: eco; a fase 3 troca pelo agente
-const atendente: Atendente = atendenteEco;
+// o agente precisa da chave da OpenAI; sem ela (ou com BOT_ATENDENTE=eco), o eco serve pra testar a fila
+const atendente: Atendente = (pedido) =>
+  process.env.OPENAI_API_KEY && process.env.BOT_ATENDENTE !== "eco" ? atendenteAgente(pedido) : atendenteEco(pedido);
 
 async function pegar(): Promise<Conversa | null> {
   const { data, error } = await createServiceClient().rpc("bot_pegar_conversa", { p_trava_segundos: 180 });

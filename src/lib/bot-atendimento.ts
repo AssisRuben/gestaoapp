@@ -1,6 +1,6 @@
 import "server-only";
 import { createServiceClient } from "./supabase/service";
-import { baixarMidia, enviarAudio, enviarTexto } from "./bot-evolution";
+import { baixarMidia, enviarAudio, enviarTexto } from "./bot-whatsapp";
 import { falar, transcrever } from "./bot-audio";
 import {
   AUDIO_NAO_ENTENDIDO,
@@ -107,6 +107,7 @@ async function responder(
 ) {
   let evolutionId: string | null = null;
   let tipo: "texto" | "audio" = "texto";
+  let naoEnviada = false;
   if (lote.responderEmAudio && !ehSimulador(conversa.remote_jid)) {
     try {
       evolutionId = await enviarAudio(conversa.remote_jid, await falar(resposta.texto));
@@ -115,7 +116,23 @@ async function responder(
       console.error("[bot] resposta em áudio falhou, vai por texto", e);
     }
   }
-  if (tipo === "texto") evolutionId = await enviarTexto(conversa.remote_jid, resposta.texto);
+  if (tipo === "texto") {
+    // duas tentativas. Se o WhatsApp não aceitar, a resposta fica gravada e a conversa encerra: a
+    // fila NÃO pode repetir o atendimento, que já pode ter registrado leite, parto, despesa...
+    for (let tentativa = 1; ; tentativa++) {
+      try {
+        evolutionId = await enviarTexto(conversa.remote_jid, resposta.texto);
+        break;
+      } catch (e) {
+        console.error(`[bot] envio falhou (tentativa ${tentativa})`, e);
+        if (tentativa >= 2) {
+          naoEnviada = true;
+          break;
+        }
+        await new Promise((ok) => setTimeout(ok, 3000));
+      }
+    }
+  }
 
   await db.from("bot_mensagens").insert({
     telefone: conversa.telefone,
@@ -128,7 +145,9 @@ async function responder(
   await db.from("interacoes_log").insert({
     propriedade_id: conversa.propriedade_id,
     intencao_detectada: resposta.intencao,
-    entidades_extraidas: resposta.entidades ?? null,
+    entidades_extraidas: naoEnviada
+      ? { nao_enviada: true, detalhe: resposta.entidades ?? null }
+      : (resposta.entidades ?? null),
     mensagem_recebida: (ehSimulador(conversa.remote_jid) ? "[simulador] " : "") + lote.texto,
     resposta_enviada: resposta.texto,
   });
@@ -204,8 +223,8 @@ export async function atenderConversa(conversa: Conversa, atendente: Atendente) 
   }
 }
 
-/** Atendente da fase 2: repete a mensagem. Serve pra testar a fila, o áudio e a foto. */
+/** Repete a mensagem, sem IA: serve pra testar a fila, o áudio e a foto. */
 export const atendenteEco: Atendente = async ({ lote }) => ({
-  texto: `Recebi: ${lote.texto || "(sem texto)"}\n\n(Teste do atendimento no site — a resposta de verdade vem na próxima fase.)`,
+  texto: `Recebi: ${lote.texto || "(sem texto)"}\n\n(Teste do atendimento no site, sem IA: falta a OPENAI_API_KEY ou BOT_ATENDENTE=eco.)`,
   intencao: "eco",
 });

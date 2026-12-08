@@ -166,16 +166,19 @@ devolve os parecidos; o agente pergunta. Nada é gravado por aproximação.
 
 ## 9. Implantação em fases
 
-1. **Banco**: 0075 + testes. Não muda nada pro produtor.
-2. **Núcleo sem IA**: webhook, fila, worker, envio, áudio, foto, simulador. `BOT_LIGADO=false` na
+1. **Banco** (feito): 0075 + testes. Não muda nada pro produtor.
+2. **Núcleo sem IA** (feito): webhook, fila, worker, envio, áudio, foto, simulador. `BOT_LIGADO=false` na
    produção.
-3. **Agente**: ferramentas, regras, ensaio com as mensagens reais. Comparar o modelo de hoje
-   (`gpt-5-mini`) com um maior no ensaio; escolher por acerto e custo.
-4. **Piloto**: instância de teste da Evolution (outro número) apontando pro site, com a Fazenda
+3. **Agente** (feito em 08/12/2026, falta o ensaio): ferramentas, regras, ensaio com as mensagens reais. Comparar o modelo de hoje
+   (`gpt-5-mini`) com um maior no ensaio; escolher por acerto e custo. O envio do WhatsApp fica
+   atrás de um módulo só (`bot-whatsapp.ts`), com a Evolution como primeiro provedor.
+4. **Deploy e monitoramento** (seção 12, itens 2 e 3) — antes do piloto.
+5. **Piloto**: instância de teste da Evolution (outro número) apontando pro site, com a Fazenda
    Teste; depois um produtor convidado (`BOT_SO_TELEFONES`). O n8n segue atendendo o número oficial.
-5. **Troca**: webhook da instância "Gestao Pec" passa pro site. Voltar atrás = apontar o webhook de
+6. **Troca**: webhook da instância "Gestao Pec" passa pro site. Voltar atrás = apontar o webhook de
    novo pro n8n (deixar o workflow salvo e despublicado por umas semanas).
-6. **Limpeza**: despublicar o n8n, apagar Redis/workflows, atualizar CLAUDE.md e o manual.
+7. **API oficial do WhatsApp** (seção 12, item 1), com o agente já estável.
+8. **Limpeza**: despublicar o n8n, apagar Redis/workflows, atualizar CLAUDE.md e o manual.
 
 ## 10. Decisões pendentes
 
@@ -192,3 +195,24 @@ devolve os parecidos; o agente pergunta. Nada é gravado por aproximação.
   não reenvia) — o mesmo risco de hoje com o n8n.
 - **A IA pode chamar a ferramenta errada**: toda escrita passa pelas regras do banco, a resposta diz o
   que foi gravado e o ensaio com mensagens reais roda antes de cada mudança.
+
+## 12. Infraestrutura (decidido em 08/12/2026)
+
+Continua na VPS com o Easypanel e o banco no Supabase. Não sair do Easypanel (Compose + Caddy ou
+Kubernetes não trazem ganho nessa escala) nem separar o worker num servidor próprio por enquanto (a
+fila no banco já permite separar depois, com `BOT_FILA=false` no site e um processo só de fila).
+
+1. **WhatsApp pela API oficial da Meta (Cloud API)** no lugar da Evolution: sem risco de bloqueio do
+   número, lembretes possíveis de novo (modelos aprovados), mídia por endereço estável. Precisa de
+   número dedicado e da verificação da empresa no Meta Business. Responder dentro de 24 h da mensagem
+   do produtor não é cobrado; mensagem iniciada pela empresa (lembrete) é — conferir a tabela da Meta
+   antes de decidir. No código: um provedor novo em `bot-whatsapp.ts` (`WHATSAPP_PROVEDOR`) e um
+   webhook `/api/whatsapp/oficial`; a fila e o agente não mudam. Referência: lavaFL
+   (`src/lib/whatsapp/provedores.ts`).
+2. **Deploy por imagem**: `Dockerfile` do projeto (chaves só na hora de subir, nunca no build — hoje a
+   service role fica gravada na imagem do Nixpacks, ver `deploy/README.md`); GitHub Actions monta a
+   imagem depois de lint/tipos/testes e publica no GHCR; o Easypanel roda a imagem (deploy num clique
+   ou pelo webhook de deploy). Referência: lavaFL (`Dockerfile`, `.github/workflows/imagem.yml`).
+3. **Monitoramento**: `GET /api/saude` (banco responde; nenhuma conversa esperando resposta há mais de
+   2 minutos) e um monitor externo gratuito (UptimeRobot ou Better Stack) avisando por e-mail.
+4. **Limpeza**: depois da troca, desligar n8n e Redis na VPS.
