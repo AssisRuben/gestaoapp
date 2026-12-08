@@ -49,6 +49,7 @@ const CASOS = [
   ["gastei 150 reais com sal mineral", "registrar_financeiro despesa racao 150"],
   ["apaga o lançamento de ração de hoje", "pedir_exclusao e repete a pergunta de confirmação"],
   ["sim", "apaga (sem IA: confirmacao_exclusao)"],
+  ["Posso mandar a produção de várias vacas numa mensagem só?", "explica em linguagem simples, sem nomes internos (manha, dia_inteiro, periodo)"],
   ["Qual é o meu custo do litro de leite do mês de novembro?", "diz que custo por litro está no site"],
   ["qual a previsão do tempo pra amanhã?", "fora do assunto: se apresenta e dá exemplos"],
 ];

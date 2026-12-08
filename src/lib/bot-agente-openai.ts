@@ -174,16 +174,17 @@ async function executarFerramenta(db: Db, telefone: string, nome: string, a: Arg
       const itens = Array.isArray(a.lancamentos) ? (a.lancamentos as Args[]) : [];
       if (!itens.length) return falha("Faltou dizer de qual vaca e quantos litros.");
       if (itens.length === 1) {
+        // a vaca está no item, não no nível de cima dos argumentos
         const item = itens[0];
-        return comVaca((n) =>
-          chamarRpc(db, "bot_registrar_leite", {
-            ...tel,
-            p_numero_vaca: n,
-            p_litros: num(item.litros),
-            p_data: nulo(a.data),
-            p_periodo: nulo(item.periodo ?? a.periodo),
-          }),
-        );
+        const n = await numeroDaVaca(db, telefone, item.vaca);
+        if (typeof n !== "number") return n;
+        return chamarRpc(db, "bot_registrar_leite", {
+          ...tel,
+          p_numero_vaca: n,
+          p_litros: num(item.litros),
+          p_data: nulo(a.data),
+          p_periodo: nulo(item.periodo ?? a.periodo),
+        });
       }
       return chamarRpc(db, "bot_registrar_leites", {
         ...tel,
