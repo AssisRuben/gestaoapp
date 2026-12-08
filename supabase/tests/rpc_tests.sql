@@ -2962,6 +2962,226 @@ begin
     end if;
   end;
 
+  -- ============================================================
+  -- atendimento do WhatsApp no site: fila, lista, nome parecido, exclusão (0075)
+  -- ============================================================
+
+  declare
+    v_r jsonb;
+    v_conv jsonb;
+    v_conv2 jsonb;
+    v_ok boolean;
+    v_vaca uuid;
+    v_tel constant text := '5500000000001';
+  begin
+    -- ---------- fila ----------
+    insert into usuarios_whatsapp (propriedade_id, telefone, ativo) values (v_propriedade_id, '5500000000777', false);
+
+    v_r := bot_receber_mensagem('5599999999999@s.whatsapp.net', 'T75-0', 'texto', 'oi', 0);
+    if v_r->>'situacao' <> 'desconhecido' or exists (select 1 from bot_mensagens where evolution_id = 'T75-0') then
+      raise exception 'FALHOU [0075]: número não cadastrado deveria ser ignorado sem gravar (veio %)', v_r;
+    end if;
+    v_r := bot_receber_mensagem('5500000000777@s.whatsapp.net', 'T75-00', 'texto', 'oi', 0);
+    if v_r->>'situacao' <> 'desativado' or v_r->>'mensagem' not ilike '%desativado%'
+       or exists (select 1 from bot_mensagens where evolution_id = 'T75-00') then
+      raise exception 'FALHOU [0075]: usuário desativado deveria receber o aviso sem gravar (veio %)', v_r;
+    end if;
+
+    v_r := bot_receber_mensagem(v_tel || '@s.whatsapp.net', 'T75-1', 'texto', 'vaca 12 deu 10', 0);
+    if v_r->>'situacao' <> 'ok' or v_r->>'telefone' <> v_tel then
+      raise exception 'FALHOU [0075]: mensagem do produtor deveria entrar na fila (veio %)', v_r;
+    end if;
+    v_r := bot_receber_mensagem(v_tel || '@s.whatsapp.net', 'T75-1', 'texto', 'vaca 12 deu 10', 0);
+    if v_r->>'situacao' <> 'repetida' or (select count(*) from bot_mensagens where evolution_id = 'T75-1') <> 1 then
+      raise exception 'FALHOU [0075]: webhook repetido não deveria gravar de novo (veio %)', v_r;
+    end if;
+    v_r := bot_receber_mensagem(v_tel || '@s.whatsapp.net', 'T75-2', 'audio', null, 0);
+    if not (select midia_pendente from bot_mensagens where evolution_id = 'T75-2') then
+      raise exception 'FALHOU [0075]: áudio deveria ficar com a mídia pendente';
+    end if;
+
+    -- a nossa conversa na frente de qualquer outra que o banco tenha
+    update bot_conversas set responder_em = '2000-01-01' where telefone = v_tel;
+    v_conv := bot_pegar_conversa(180);
+    if v_conv->>'telefone' is distinct from v_tel or (v_conv->>'tentativas')::integer <> 1
+       or v_conv->>'remote_jid' <> v_tel || '@s.whatsapp.net' then
+      raise exception 'FALHOU [0075]: deveria pegar a conversa vencida (veio %)', v_conv;
+    end if;
+    v_conv2 := bot_pegar_conversa(180);
+    if v_conv2->>'telefone' is not distinct from v_tel then
+      raise exception 'FALHOU [0075]: conversa travada não pode ser pega de novo (veio %)', v_conv2;
+    end if;
+
+    -- chegou mensagem enquanto respondia: não encerra, continua na fila
+    perform bot_receber_mensagem(v_tel || '@s.whatsapp.net', 'T75-3', 'texto', 'e a 15 deu 12', 0);
+    v_ok := bot_concluir_conversa(v_tel, (v_conv->>'trava')::timestamptz);
+    if v_ok or (select responder_em from bot_conversas where telefone = v_tel) is null then
+      raise exception 'FALHOU [0075]: mensagem nova durante a resposta deveria manter a conversa na fila';
+    end if;
+
+    update bot_conversas set responder_em = '2000-01-01' where telefone = v_tel;
+    v_conv := bot_pegar_conversa(180);
+    -- erro passageiro: volta pra fila mais tarde, contando a tentativa
+    v_ok := bot_concluir_conversa(v_tel, (v_conv->>'trava')::timestamptz, 30);
+    if not v_ok or (select responder_em from bot_conversas where telefone = v_tel) <= clock_timestamp()
+       or (select tentativas from bot_conversas where telefone = v_tel) <> 1 then
+      raise exception 'FALHOU [0075]: adiar deveria devolver a conversa pra fila mais tarde';
+    end if;
+
+    update bot_conversas set responder_em = '2000-01-01' where telefone = v_tel;
+    v_conv := bot_pegar_conversa(180);
+    if (v_conv->>'tentativas')::integer <> 2 then
+      raise exception 'FALHOU [0075]: a nova tentativa deveria contar 2 (veio %)', v_conv;
+    end if;
+    v_ok := bot_concluir_conversa(v_tel, (v_conv->>'trava')::timestamptz);
+    if not v_ok or (select responder_em from bot_conversas where telefone = v_tel) is not null
+       or (select tentativas from bot_conversas where telefone = v_tel) <> 0 then
+      raise exception 'FALHOU [0075]: concluir deveria tirar a conversa da fila';
+    end if;
+
+    -- ---------- lista de vacas ----------
+    insert into vacas (propriedade_id, numero_identificacao, nome, status_produtivo)
+      values (v_propriedade_id, 98001, 'Meias Branca', 'lactacao') returning id into v_vaca;
+    insert into partos (vaca_id, data_parto) values (v_vaca, _hoje_fazenda() - 300);
+    -- parto previsto daqui a 70 dias: secar daqui a 10
+    insert into coberturas (vaca_id, data_cobertura, diagnostico_prenhez, touro_semen)
+      values (v_vaca, _hoje_fazenda() - 213, 'positivo', 'Ramiro');
+
+    insert into vacas (propriedade_id, numero_identificacao, nome, status_produtivo)
+      values (v_propriedade_id, 98002, 'Juliete', 'lactacao') returning id into v_vaca;
+    insert into partos (vaca_id, data_parto) values (v_vaca, _hoje_fazenda() - 100);
+    insert into coberturas (vaca_id, data_cobertura, diagnostico_prenhez)
+      values (v_vaca, _hoje_fazenda() - 40, 'pendente');
+
+    insert into vacas (propriedade_id, numero_identificacao, nome, status_produtivo)
+      values (v_propriedade_id, 98003, 'Marquise', 'novilha');
+
+    v_r := bot_listar_vacas(v_tel, 'para_secar');
+    if not (v_r->>'ok')::boolean
+       or not exists (select 1 from jsonb_array_elements(v_r->'vacas') x
+                      where (x->>'numero')::int = 98001 and x->>'touro' = 'Ramiro'
+                        and (x->>'secar_em')::date = _hoje_fazenda() + 10
+                        and (x->>'parto_previsto')::date = _hoje_fazenda() + 70)
+       or exists (select 1 from jsonb_array_elements(v_r->'vacas') x where (x->>'numero')::int in (98002, 98003)) then
+      raise exception 'FALHOU [0075]: "pra secar" deveria trazer só a 98001, com touro e datas (veio %)', v_r;
+    end if;
+    v_r := bot_listar_vacas(v_tel, 'aguardando_diagnostico');
+    if not exists (select 1 from jsonb_array_elements(v_r->'vacas') x
+                   where (x->>'numero')::int = 98002 and (x->>'dias_desde_cobertura')::int = 40)
+       or exists (select 1 from jsonb_array_elements(v_r->'vacas') x where (x->>'numero')::int = 98001) then
+      raise exception 'FALHOU [0075]: "aguardando diagnóstico" deveria trazer a 98002 (veio %)', v_r;
+    end if;
+    v_r := bot_listar_vacas(v_tel, 'novilhas');
+    if not exists (select 1 from jsonb_array_elements(v_r->'vacas') x where (x->>'numero')::int = 98003)
+       or exists (select 1 from jsonb_array_elements(v_r->'vacas') x where (x->>'numero')::int in (98001, 98002)) then
+      raise exception 'FALHOU [0075]: filtro de novilhas (veio %)', v_r;
+    end if;
+    v_r := bot_listar_vacas(v_tel, 'qualquer_coisa');
+    if (v_r->>'ok')::boolean then
+      raise exception 'FALHOU [0075]: filtro desconhecido deveria ser recusado (veio %)', v_r;
+    end if;
+    v_r := bot_listar_vacas('5599999999999', 'todas');
+    if (v_r->>'ok')::boolean then
+      raise exception 'FALHOU [0075]: telefone sem fazenda não lista vacas (veio %)', v_r;
+    end if;
+
+    -- ---------- nome parecido ----------
+    if _distancia_edicao('juliette', 'juliete') <> 1 or _distancia_edicao('casa', 'casa') <> 0
+       or _distancia_edicao('', 'abc') <> 3 or _distancia_edicao('kitten', 'sitting') <> 3 then
+      raise exception 'FALHOU [0075]: distância de edição';
+    end if;
+    v_r := bot_buscar_vaca(v_tel, 'Meias brancas');
+    if jsonb_array_length(v_r->'exatas') <> 0 or (v_r->'parecidas'->0->>'numero')::int <> 98001 then
+      raise exception 'FALHOU [0075]: "Meias brancas" deveria sugerir a Meias Branca (veio %)', v_r;
+    end if;
+    v_r := bot_buscar_vaca(v_tel, 'JULIETTE');
+    if (v_r->'parecidas'->0->>'numero')::int <> 98002 then
+      raise exception 'FALHOU [0075]: "Juliette" deveria sugerir a Juliete (veio %)', v_r;
+    end if;
+    v_r := bot_buscar_vaca(v_tel, 'Marquezine');
+    if not exists (select 1 from jsonb_array_elements(v_r->'parecidas') x where (x->>'numero')::int = 98003) then
+      raise exception 'FALHOU [0075]: "Marquezine" deveria sugerir a Marquise (veio %)', v_r;
+    end if;
+    v_r := bot_buscar_vaca(v_tel, 'bezerro da juliete');
+    if not exists (select 1 from jsonb_array_elements(v_r->'parecidas') x where (x->>'numero')::int = 98002) then
+      raise exception 'FALHOU [0075]: nome dentro da frase deveria ser sugerido (veio %)', v_r;
+    end if;
+    v_r := bot_buscar_vaca(v_tel, '  a meias  BRANCA ');
+    if (v_r->'exatas'->0->>'numero')::int <> 98001 or jsonb_array_length(v_r->'parecidas') <> 0 then
+      raise exception 'FALHOU [0075]: nome exato deveria vir em exatas (veio %)', v_r;
+    end if;
+    v_r := bot_buscar_vaca(v_tel, 'vaca 98002');
+    if (v_r->'exatas'->0->>'nome') <> 'Juliete' then
+      raise exception 'FALHOU [0075]: "vaca 98002" deveria achar pelo número (veio %)', v_r;
+    end if;
+    v_r := bot_buscar_vaca(v_tel, 'xyzxyzxyzq');
+    if jsonb_array_length(v_r->'exatas') <> 0 or jsonb_array_length(v_r->'parecidas') <> 0 then
+      raise exception 'FALHOU [0075]: nome sem semelhança não deveria sugerir nada (veio %)', v_r;
+    end if;
+
+    -- ---------- exclusão em duas etapas ----------
+    v_r := bot_registrar_leite(v_tel, 98002, 7, _hoje_fazenda(), 'manha');
+    if not (v_r->>'ok')::boolean then
+      raise exception 'FALHOU [0075]: preparo — leite da 98002 (veio %)', v_r;
+    end if;
+
+    -- NÃO: cancela, o leite fica
+    v_r := bot_preparar_exclusao(v_tel, 'leite',
+      jsonb_build_object('nome_vaca', 'juliete', 'data', _hoje_fazenda(), 'periodo', 'manha'));
+    if not (v_r->>'ok')::boolean or v_r->>'mensagem' not ilike 'Confirma excluir%'
+       or not exists (select 1 from bot_exclusoes_pendentes where telefone = v_tel and tipo = 'leite') then
+      raise exception 'FALHOU [0075]: preparar a exclusão deveria perguntar e guardar a pendência (veio %)', v_r;
+    end if;
+    v_r := bot_confirmar_exclusao(v_tel, false);
+    if not (v_r->>'pendente')::boolean or v_r->>'mensagem' not ilike '%cancelada%'
+       or not exists (select 1 from controle_leite c join vacas v on v.id = c.vaca_id where v.numero_identificacao = 98002 and v.propriedade_id = v_propriedade_id)
+       or exists (select 1 from bot_exclusoes_pendentes where telefone = v_tel) then
+      raise exception 'FALHOU [0075]: NÃO deveria cancelar sem apagar (veio %)', v_r;
+    end if;
+
+    -- pendência vencida: o SIM não apaga
+    perform bot_preparar_exclusao(v_tel, 'leite', jsonb_build_object('numero_vaca', 98002, 'data', _hoje_fazenda(), 'periodo', 'manha'));
+    update bot_exclusoes_pendentes set expira_em = clock_timestamp() - interval '1 minute' where telefone = v_tel;
+    v_r := bot_confirmar_exclusao(v_tel, true);
+    if (v_r->>'pendente')::boolean
+       or not exists (select 1 from controle_leite c join vacas v on v.id = c.vaca_id where v.numero_identificacao = 98002 and v.propriedade_id = v_propriedade_id) then
+      raise exception 'FALHOU [0075]: pendência vencida não pode apagar (veio %)', v_r;
+    end if;
+
+    -- SIM: apaga
+    perform bot_preparar_exclusao(v_tel, 'leite', jsonb_build_object('numero_vaca', 98002, 'data', _hoje_fazenda(), 'periodo', 'manha'));
+    v_r := bot_confirmar_exclusao(v_tel, true);
+    if not (v_r->>'ok')::boolean
+       or exists (select 1 from controle_leite c join vacas v on v.id = c.vaca_id where v.numero_identificacao = 98002 and v.propriedade_id = v_propriedade_id) then
+      raise exception 'FALHOU [0075]: SIM deveria apagar o leite (veio %)', v_r;
+    end if;
+    -- sem pendência: o "sim" segue pro agente
+    v_r := bot_confirmar_exclusao(v_tel, true);
+    if (v_r->>'pendente')::boolean then
+      raise exception 'FALHOU [0075]: sem pendência deveria devolver pendente=false (veio %)', v_r;
+    end if;
+
+    -- nada achado: não guarda pendência
+    v_r := bot_preparar_exclusao(v_tel, 'leite', jsonb_build_object('numero_vaca', 98002, 'data', _hoje_fazenda() - 50));
+    if (v_r->>'ok')::boolean or exists (select 1 from bot_exclusoes_pendentes where telefone = v_tel) then
+      raise exception 'FALHOU [0075]: sem registro pra apagar não deveria guardar pendência (veio %)', v_r;
+    end if;
+
+    -- financeiro
+    v_r := bot_registrar_financeiro(v_tel, 'despesa', 75, 'medicacao', _hoje_fazenda() - 2);
+    v_r := bot_preparar_exclusao(v_tel, 'financeiro',
+      jsonb_build_object('tipo', 'despesa', 'categoria', 'medicacao', 'data', _hoje_fazenda() - 2));
+    if not (v_r->>'ok')::boolean or (select tipo from bot_exclusoes_pendentes where telefone = v_tel) <> 'financeiro' then
+      raise exception 'FALHOU [0075]: preparar exclusão do financeiro (veio %)', v_r;
+    end if;
+    v_r := bot_confirmar_exclusao(v_tel, true);
+    if not (v_r->>'ok')::boolean
+       or exists (select 1 from financeiro where propriedade_id = v_propriedade_id and valor = 75
+                    and categoria = 'medicacao' and data = _hoje_fazenda() - 2) then
+      raise exception 'FALHOU [0075]: SIM deveria apagar o lançamento (veio %)', v_r;
+    end if;
+  end;
+
   raise notice 'TODOS OS TESTES PASSARAM';
 end $$;
 

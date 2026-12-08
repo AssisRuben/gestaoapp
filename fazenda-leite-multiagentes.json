@@ -662,7 +662,8 @@
     },
     {
       "parameters": {
-        "amount": 1
+        "amount": 8,
+        "unit": "seconds"
       },
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -807,7 +808,7 @@
       "typeVersion": 1,
       "position": [
         271296,
-        204400
+        203824
       ],
       "id": "93a64b5c-5bdb-4ffd-aeb0-79c7ea57695d",
       "name": "Buffer - Limpar",
@@ -1578,8 +1579,8 @@
       "type": "n8n-nodes-base.redis",
       "typeVersion": 1,
       "position": [
-        268544,
-        204736
+        268384,
+        204064
       ],
       "id": "d4dc3c4c-73a4-4f42-a568-825712d26bd5",
       "name": "Salvar Flag Áudio",

@@ -747,6 +747,23 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   resposta só, vaca por vaca, com total. Teto de 40 por mensagem. Conta uma interação no limite diário.
   Vale só depois de reimportar o workflow no n8n.
 
+## WhatsApp dentro do site — fase 1: banco (0075_bot_fila_agente.sql)
+
+- Plano completo (sai o n8n, entra um agente com ferramentas no site): `deploy/PLANO_AGENTE_SITE.md`.
+  Até a troca, o n8n continua atendendo; nada da 0075 é usado por ele.
+- Fila no banco (substitui o buffer do Redis): `bot_receber_mensagem` (grava em `bot_mensagens`, agenda
+  a resposta em `bot_conversas.responder_em`; mensagem nova empurra; `evolution_id` repetido é ignorado;
+  número desconhecido não grava nada; desativado devolve o aviso), `bot_pegar_conversa` (skip locked;
+  o `responder_em` vira o fim da trava) e `bot_concluir_conversa(telefone, trava, adiar)` — devolve
+  false se chegou mensagem durante a resposta. Usam `clock_timestamp()` (now() fica parado na transação).
+- Pro agente: `bot_listar_vacas(telefone, filtro)` (para_secar, aguardando_diagnostico,
+  partos_previstos, prenhes, vazias, em_lactacao, secas, novilhas, todas — pela cobertura atual, com
+  touro e datas), `bot_buscar_vaca(telefone, texto)` (número, nome exato ou até 3 parecidos por
+  `_distancia_edicao`, Levenshtein em plpgsql — o PGlite não tem fuzzystrmatch) e a exclusão em duas
+  etapas com pendência em `bot_exclusoes_pendentes` (5 min): `bot_preparar_exclusao` só pergunta;
+  `bot_confirmar_exclusao` (chamada pelo código no SIM/NÃO, nunca pela IA) apaga ou cancela.
+- Tabelas com RLS e sem policy; funções só da service role. `telefone` dessas tabelas = `_telefone_chave`.
+
 ## Cobertura atual (0038_cobertura_atual.sql)
 
 - "Pra secar", "partos previstos" e "aguardando diagnóstico" usam só a **cobertura atual** de cada
@@ -866,6 +883,12 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
 - **Buffer/debounce de mensagens via Redis**: mensagens rápidas em sequência do mesmo telefone são
   concatenadas (chave `buffer:<telefone>`, TTL 120s) e só processadas pela IA depois de um período
   de silêncio, evitando disparar uma chamada de IA por mensagem individual numa rajada.
+  Silêncio = 8 s ("Aguardar Mensagens", 08/12/2026; era 1 s). **"Buffer - Limpar" tem que ficar ACIMA
+  do "Checar Pendência Delete"** e "Salvar Flag Áudio" acima do "Buffer - Ler Existente" (executionOrder
+  v1: ramo mais alto roda primeiro e inteiro). Abaixo, o buffer só era limpo depois da resposta da IA e
+  a mensagem que chegava nesse meio-tempo reprocessava todas as anteriores (Fazenda Sousa, 27/11/2026:
+  4 respostas, "já existe lançamento" do leite que o próprio bot tinha acabado de gravar); e a flag de
+  áudio lida era a da mensagem anterior.
 - **Áudio**: mensagens de voz do WhatsApp são transcritas via Whisper (`whisper-1`, `language: pt`)
   antes de entrar no mesmo pipeline de texto.
 - **Confirmação de delete via Redis, não via LLM**: quando existe uma exclusão pendente
