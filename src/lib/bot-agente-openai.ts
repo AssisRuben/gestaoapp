@@ -15,6 +15,8 @@ type Args = Record<string, unknown>;
 
 const MODELO_PADRAO = "gpt-5-mini";
 const CONSULTAS = new Set(["consultar_vaca", "listar_vacas", "relatorio", "consultar_financeiro", "buscar_vaca"]);
+// consultas cujo texto já vem pronto do banco: deu certo e foi a única ação → vai direto pro produtor
+const PRONTAS = new Set(["consultar_vaca", "relatorio", "consultar_financeiro"]);
 const FOTO_VALE_MIN = 15;
 
 // ============================================================
@@ -26,6 +28,8 @@ const chamarOpenAI: ChamarModelo = async (input: Item[]) => {
   if (!chave) throw new Error("OPENAI_API_KEY não está configurada");
   const modelo = process.env.IA_MODELO || MODELO_PADRAO;
   const raciocinio = /^(gpt-5|o\d)/.test(modelo);
+  // "minimal" responde mais rápido (08/12/2026); IA_RACIOCINIO=low volta ao anterior sem mexer no código
+  const esforco = process.env.IA_RACIOCINIO || "minimal";
   const r = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
@@ -43,7 +47,7 @@ const chamarOpenAI: ChamarModelo = async (input: Item[]) => {
       store: false,
       max_output_tokens: 6000,
       // store:false — o raciocínio volta criptografado pra seguir nas próximas voltas
-      ...(raciocinio ? { reasoning: { effort: "low" }, include: ["reasoning.encrypted_content"] } : {}),
+      ...(raciocinio ? { reasoning: { effort: esforco }, include: ["reasoning.encrypted_content"] } : {}),
     }),
     signal: AbortSignal.timeout(90_000),
   });
@@ -109,7 +113,8 @@ async function fotoDoBotijao(db: Db, telefone: string) {
   return data?.[0] ?? null;
 }
 
-async function executarFerramenta(db: Db, telefone: string, nome: string, a: Args): Promise<string> {
+// audio: a pergunta veio por áudio — as consultas pedem ao banco a versão curta, feita pra ser falada
+async function executarFerramenta(db: Db, telefone: string, nome: string, a: Args, audio: boolean): Promise<string> {
   const tel = { p_telefone: telefone };
   // ferramentas que precisam do número da vaca
   const comVaca = async (fazer: (numero: number) => Promise<string>, campo = "vaca") => {
@@ -128,7 +133,7 @@ async function executarFerramenta(db: Db, telefone: string, nome: string, a: Arg
             tipo_relatorio: a.assunto === "reproducao" ? "reprodutivo" : a.assunto === "leite" ? "leite" : "geral",
           },
           p_mensagem: "",
-          p_audio: false,
+          p_audio: audio,
         }),
       );
 
@@ -156,7 +161,7 @@ async function executarFerramenta(db: Db, telefone: string, nome: string, a: Arg
           periodo_dias: a.periodo === "ultimos_dias" ? num(a.dias) : null,
         },
         p_mensagem: a.periodo === "hoje" ? "hoje" : "",
-        p_audio: false,
+        p_audio: audio,
       });
     }
 
@@ -169,7 +174,7 @@ async function executarFerramenta(db: Db, telefone: string, nome: string, a: Arg
           periodo_dias: a.periodo === "ultimos_dias" ? num(a.dias) : null,
         },
         p_mensagem: a.periodo === "hoje" ? "hoje" : a.periodo === "mes_atual" ? "mês" : "",
-        p_audio: false,
+        p_audio: audio,
       });
 
     case "buscar_vaca":
@@ -335,6 +340,17 @@ async function executarFerramenta(db: Db, telefone: string, nome: string, a: Arg
   }
 }
 
+/** Texto da consulta pronta que deu certo; o resto (erro, lista em JSON, registro) volta pro modelo. */
+function textoPronto(nome: string, resultado: string): string | null {
+  if (!PRONTAS.has(nome)) return null;
+  try {
+    const r = JSON.parse(resultado) as { ok?: boolean; mensagem?: unknown };
+    return r.ok !== false && typeof r.mensagem === "string" && r.mensagem.trim() ? r.mensagem : null;
+  } catch {
+    return null;
+  }
+}
+
 // ============================================================
 // Atendente
 // ============================================================
@@ -362,8 +378,9 @@ export const atendenteAgente: Atendente = async ({ telefone, propriedadeId, lote
       historico: historico.slice(-20),
       mensagem: lote.texto,
       chamarModelo: chamarOpenAI,
-      executar: (nome, args) => executarFerramenta(db, telefone, nome, args),
+      executar: (nome, args) => executarFerramenta(db, telefone, nome, args, lote.responderEmAudio),
       chamadas,
+      passarDireto: textoPronto,
     });
     texto = r.texto;
     if (!texto) console.error("[bot] agente sem resposta:", r.motivo);

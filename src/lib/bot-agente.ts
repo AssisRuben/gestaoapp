@@ -19,6 +19,12 @@ export async function rodarAgente(p: {
   maxVoltas?: number;
   /** onde as chamadas são anotadas: quem chama enxerga o que já foi executado mesmo se der erro */
   chamadas?: Chamada[];
+  /**
+   * Resposta pronta sem a 2ª volta do modelo: se na 1ª volta ele pediu UMA ferramenta só e esta
+   * função devolver um texto (ex.: relatório que o banco já escreveu), esse texto é a resposta.
+   * Reescrever palavra por palavra um relatório longo custava ~10 s (08/12/2026).
+   */
+  passarDireto?: (nome: string, resultado: string) => string | null;
 }): Promise<{ texto: string | null; chamadas: Chamada[]; motivo: string }> {
   const input: Item[] = [
     { role: "developer", content: p.contexto },
@@ -58,6 +64,12 @@ export async function rodarAgente(p: {
       }
       chamadas.push({ nome, args, resultado });
       input.push({ type: "function_call_output", call_id: pedido.call_id, output: resultado });
+    }
+
+    if (volta === 0 && pedidos.length === 1 && p.passarDireto) {
+      const ultima = chamadas[chamadas.length - 1];
+      const direto = p.passarDireto(ultima.nome, ultima.resultado);
+      if (direto) return { texto: limparResposta(direto), chamadas, motivo: "direto" };
     }
   }
   return { texto: null, chamadas, motivo: "voltas demais" };

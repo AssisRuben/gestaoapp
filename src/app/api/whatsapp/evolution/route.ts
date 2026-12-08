@@ -12,7 +12,7 @@ import { acordarFila } from "@/lib/bot-fila";
 // que responde depois de ESPERA_S sem mensagem nova. BOT_LIGADO=true liga; BOT_SO_TELEFONES
 // (lista separada por vírgula) restringe a alguns números no piloto.
 
-const ESPERA_S = 8;
+const ESPERA_S = 4;
 
 function tokenCerto(recebido: string | null) {
   const esperado = process.env.WHATSAPP_WEBHOOK_TOKEN || "";

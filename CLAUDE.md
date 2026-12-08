@@ -804,6 +804,12 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   WhatsApp não aceita a resposta, a conversa encerra com o resumo do que foi gravado (`resumoDasChamadas`)
   em vez de voltar pra fila — senão uma despesa, que não é recusada quando repete, entraria em dobro.
 - Envio por `bot-whatsapp.ts` (`WHATSAPP_PROVEDOR`, hoje só `evolution`): a API oficial da Meta entra ali.
+- **Tempo de resposta** (08/12/2026, 15–24 s na estreia): espera de 4 s pra juntar mensagens
+  (`ESPERA_S`), raciocínio `minimal` (`IA_RACIOCINIO=low` volta ao anterior) e consulta pronta direto —
+  se na 1ª volta o modelo pede UMA consulta de texto pronto (consultar_vaca, relatorio,
+  consultar_financeiro) e ela dá certo, o texto do banco vai pro produtor sem a 2ª volta (`passarDireto`;
+  pergunta por áudio pede a versão curta do banco). Registros sempre voltam pro modelo (pode haver passo
+  seguinte, ex.: cadastrar e depois registrar o parto).
 - Ensaio com IA de verdade: `node scripts/ensaio-bot.mjs --telefone <Fazenda Teste> --grava` (precisa de
   um site rodando com a fila e a chave, no mesmo banco); mostra resposta e ferramentas de cada caso.
 - Simulador: `/gestor/simulador` (link na aba Agente). remoteJid `simulador:<telefone>`: nada sai pelo
@@ -931,7 +937,7 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
 - **Buffer/debounce de mensagens via Redis**: mensagens rápidas em sequência do mesmo telefone são
   concatenadas (chave `buffer:<telefone>`, TTL 120s) e só processadas pela IA depois de um período
   de silêncio, evitando disparar uma chamada de IA por mensagem individual numa rajada.
-  Silêncio = 8 s ("Aguardar Mensagens", 08/12/2026; era 1 s). **"Buffer - Limpar" tem que ficar ACIMA
+  Silêncio = 8 s no n8n ("Aguardar Mensagens", 08/12/2026; era 1 s); no site, 4 s (ESPERA_S do webhook). **"Buffer - Limpar" tem que ficar ACIMA
   do "Checar Pendência Delete"** e "Salvar Flag Áudio" acima do "Buffer - Ler Existente" (executionOrder
   v1: ramo mais alto roda primeiro e inteiro). Abaixo, o buffer só era limpo depois da resposta da IA e
   a mensagem que chegava nesse meio-tempo reprocessava todas as anteriores (Fazenda Sousa, 27/11/2026:

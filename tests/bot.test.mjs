@@ -187,4 +187,25 @@ const ctx = regras.contextoDaConversa({ hoje: "2026-12-08", fazenda: "Fazenda So
 ok(ctx.includes("08/12/2026") && ctx.includes("Fazenda Sousa") && ctx.includes("FALADA"), "contexto: data, fazenda e aviso de resposta falada");
 ok(!regras.contextoDaConversa({ hoje: "2026-12-08", fazenda: null, produtor: null, respostaFalada: false, fotoDisponivel: true }).includes("FALADA"), "contexto: texto não pede resposta falada");
 
+
+// relatório pronto vai direto, sem a 2ª volta do modelo (08/12/2026: ~10 s a menos)
+const pronto = (nome, resultado) => {
+  if (nome !== "relatorio") return null;
+  const r = JSON.parse(resultado);
+  return r.ok !== false && r.mensagem ? r.mensagem : null;
+};
+const execRel = async (nome) =>
+  nome === "relatorio" ? JSON.stringify({ ok: true, mensagem: "**Reprodução do rebanho**\n- vaca 1" }) : JSON.stringify({ ok: false, mensagem: "não achei" });
+m = modeloFalso([[pedido("relatorio", { tipo: "reproducao" })]]);
+r = await ag.rodarAgente({ contexto: "", historico: [], mensagem: "relatório reprodutivo", chamarModelo: m.chamar, executar: execRel, passarDireto: pronto });
+ok(r.motivo === "direto" && r.texto === "*Reprodução do rebanho*\n- vaca 1" && m.vistos.length === 1, "relatório pronto: uma volta só, texto do banco direto");
+
+m = modeloFalso([[pedido("relatorio", { tipo: "reproducao" }), pedido("registrar_leite", {}, "c2")], [fala("feito os dois")]]);
+r = await ag.rodarAgente({ contexto: "", historico: [], mensagem: "x", chamarModelo: m.chamar, executar: execRel, passarDireto: pronto });
+ok(r.motivo === "fim" && r.texto === "feito os dois" && m.vistos.length === 2, "duas ações na mesma volta: o modelo escreve a resposta");
+
+m = modeloFalso([[pedido("consultar_vaca", { vaca: "Mimoza" })], [fala("Você quis dizer a Mimosa?")]]);
+r = await ag.rodarAgente({ contexto: "", historico: [], mensagem: "x", chamarModelo: m.chamar, executar: execRel, passarDireto: pronto });
+ok(r.motivo === "fim" && m.vistos.length === 2, "consulta que falhou volta pro modelo (ele pergunta)");
+
 terminar("bot.test.mjs");
