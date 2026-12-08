@@ -14,8 +14,13 @@ RUN npm ci
 COPY . .
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
-RUN test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
-  || (echo "faltam NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY no build" && exit 1)
+# confere o FORMATO, não só se veio: em 08/12/2026 os dois secrets foram cadastrados com outro valor,
+# a imagem saiu com o site sem conseguir falar com o Supabase (login e fila quebrados) e o valor
+# ficou exposto no JavaScript público
+RUN case "$NEXT_PUBLIC_SUPABASE_URL" in https://*.supabase.co|https://*.supabase.co/) ;; \
+      *) echo "NEXT_PUBLIC_SUPABASE_URL inválida: deve ser https://<projeto>.supabase.co" && exit 1 ;; esac \
+  && case "$NEXT_PUBLIC_SUPABASE_ANON_KEY" in eyJ*.*.*|sb_publishable_*) ;; \
+      *) echo "NEXT_PUBLIC_SUPABASE_ANON_KEY inválida: deve ser a chave anon (eyJ...) ou publishable (sb_publishable_...)" && exit 1 ;; esac
 RUN npm run build
 
 FROM node:22-slim
