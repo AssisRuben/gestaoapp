@@ -16,7 +16,11 @@ const CAMPO_CLASSES =
 const fuso = { timeZone: "America/Fortaleza" } as const;
 const diaHora = new Intl.DateTimeFormat("pt-BR", { ...fuso, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const soHora = new Intl.DateTimeFormat("pt-BR", { ...fuso, hour: "2-digit", minute: "2-digit" });
+const soDia = new Intl.DateTimeFormat("pt-BR", { ...fuso, day: "2-digit", month: "2-digit" });
+const diaIso = new Intl.DateTimeFormat("en-CA", { ...fuso, year: "numeric", month: "2-digit", day: "2-digit" });
 const quando = (iso: string) => diaHora.format(new Date(iso)).replace(",", "");
+
+type Filtro = "todas" | "sem_resposta" | "com_gestor" | "sem_conversa";
 
 /** "(85) 99999-9999" a partir da chave do banco (55 + DDD + número, às vezes sem o nono dígito). */
 function telefoneLegivel(chave: string) {
@@ -26,27 +30,51 @@ function telefoneLegivel(chave: string) {
   return chave;
 }
 
-function previa(c: ConversaResumo) {
-  const quem = c.ultima_direcao === "saida" ? "↩ " : "";
-  const tipo = c.ultimo_tipo === "audio" ? "[áudio] " : c.ultimo_tipo === "foto" ? "[foto] " : "";
-  return `${quem}${tipo}${c.ultimo_texto ?? ""}`.trim() || "(sem texto)";
+/** Duas letras do nome da fazenda, sem "Fazenda", "Sítio"... */
+function iniciais(nome: string | null) {
+  const palavras = (nome ?? "?")
+    .replace(/^(fazenda|faz\.|s[ií]tio|ch[aá]cara|assoc\.?|associa[çc][ãa]o|secretaria|secret[áa]ria)\s+(d[aeo]s?\s+)?/i, "")
+    .split(/\s+/)
+    .filter((p) => p.length > 2 || /^\d/.test(p));
+  const letras = (palavras.length >= 2 ? palavras[0][0] + palavras[1][0] : (palavras[0] ?? nome ?? "?").slice(0, 2));
+  return letras.toUpperCase();
 }
 
+const semConversa = (c: ConversaResumo) => c.tem_conversa === false;
+
 export function ConversasClient({
-  iniciais,
+  iniciais: conversasIniciais,
   erroInicial,
+  hoje,
 }: {
   iniciais: ConversaResumo[];
   erroInicial: string | null;
+  /** AAAA-MM-DD em Fortaleza (do servidor): "hoje" e "ontem" na lista */
+  hoje: string;
 }) {
-  const [conversas, setConversas] = useState(iniciais);
+  const [conversas, setConversas] = useState(conversasIniciais);
   const [selecionada, setSelecionada] = useState<string | null>(null);
   const [mensagens, setMensagens] = useState<MensagemConversa[]>([]);
   const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<Filtro>("todas");
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState<string | null>(erroInicial);
   const [ocupado, startTransition] = useTransition();
   const fim = useRef<HTMLDivElement>(null);
+
+  const ontem = useMemo(() => {
+    const d = new Date(`${hoje}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }, [hoje]);
+
+  /** "15:32" hoje, "ontem", senão "13/12" */
+  const quandoCurto = (iso: string) => {
+    const dia = diaIso.format(new Date(iso));
+    if (dia === hoje) return soHora.format(new Date(iso));
+    if (dia === ontem) return "ontem";
+    return soDia.format(new Date(iso));
+  };
 
   // lista: relê a cada 5 s
   useEffect(() => {
@@ -61,9 +89,12 @@ export function ConversasClient({
     };
   }, []);
 
+  const atual = conversas.find((c) => c.telefone === selecionada) ?? null;
+  const abertaTemConversa = !!atual && !semConversa(atual);
+
   // conversa aberta: relê a cada 3 s
   useEffect(() => {
-    if (!selecionada) return;
+    if (!selecionada || !abertaTemConversa) return;
     let vivo = true;
     const ler = async () => {
       const lidas = await lerConversa(selecionada);
@@ -76,33 +107,49 @@ export function ConversasClient({
       clearTimeout(primeira);
       clearInterval(id);
     };
-  }, [selecionada]);
+  }, [selecionada, abertaTemConversa]);
 
   const ultimaId = mensagens.at(-1)?.id;
   useEffect(() => {
     fim.current?.scrollIntoView({ block: "end" });
   }, [ultimaId]);
 
+  const contagem = useMemo(
+    () => ({
+      todas: conversas.length,
+      sem_resposta: conversas.filter((c) => c.aguardando).length,
+      com_gestor: conversas.filter((c) => !!c.humano_ate).length,
+      sem_conversa: conversas.filter(semConversa).length,
+    }),
+    [conversas],
+  );
+
   const filtradas = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    if (!t) return conversas;
     const digitos = t.replace(/\D/g, "");
-    return conversas.filter(
-      (c) =>
+    return conversas.filter((c) => {
+      if (filtro === "sem_resposta" && !c.aguardando) return false;
+      if (filtro === "com_gestor" && !c.humano_ate) return false;
+      if (filtro === "sem_conversa" && !semConversa(c)) return false;
+      if (!t) return true;
+      return (
         (c.nome_propriedade ?? "").toLowerCase().includes(t) ||
-        (digitos.length >= 3 && c.telefone.includes(digitos)),
-    );
-  }, [conversas, busca]);
+        (c.municipio ?? "").toLowerCase().includes(t) ||
+        (digitos.length >= 3 && c.telefone.includes(digitos))
+      );
+    });
+  }, [conversas, busca, filtro]);
 
-  const atual = conversas.find((c) => c.telefone === selecionada) ?? null;
-  // o banco já devolve humano_ate nulo quando a pausa acabou
-  const comHumano = !!atual?.humano_ate;
-  const aguardando = conversas.filter((c) => c.aguardando && c.humano_ate).length;
+  const conversando = filtradas.filter((c) => !semConversa(c));
+  const caladas = filtradas.filter(semConversa);
+
+  const comHumano = !!atual?.humano_ate; // o banco já devolve nulo quando a pausa acabou
+  const assumidasEsperando = conversas.filter((c) => c.aguardando && c.humano_ate).length;
 
   async function recarregar() {
     const r = await listarConversas();
     if (!r.error) setConversas(r.conversas);
-    if (selecionada) setMensagens(await lerConversa(selecionada));
+    if (selecionada && abertaTemConversa) setMensagens(await lerConversa(selecionada));
   }
 
   function abrir(telefone: string) {
@@ -135,6 +182,109 @@ export function ConversasClient({
     });
   }
 
+  function previa(c: ConversaResumo) {
+    const tipo = c.ultimo_tipo === "audio" ? "(áudio) " : c.ultimo_tipo === "foto" ? "(foto) " : "";
+    const quem =
+      c.ultima_direcao === "saida" ? `${c.ultimo_autor ?? "Agente"}: ` : "";
+    return `${quem}${tipo}${c.ultimo_texto ?? ""}`.trim() || "(sem texto)";
+  }
+
+  const FILTROS: { id: Filtro; rotulo: string }[] = [
+    { id: "todas", rotulo: "Todas" },
+    { id: "sem_resposta", rotulo: "Sem resposta" },
+    { id: "com_gestor", rotulo: "Com gestor" },
+    { id: "sem_conversa", rotulo: "Ainda não falaram" },
+  ];
+
+  function itemConversa(c: ConversaResumo) {
+    const ativa = c.telefone === selecionada;
+    return (
+      <li key={c.telefone}>
+        <button
+          type="button"
+          onClick={() => abrir(c.telefone)}
+          aria-current={ativa ? "true" : undefined}
+          className={`flex w-full gap-3 p-3 text-left ${
+            ativa ? "bg-agente-tint" : "hover:bg-black/[.03] dark:hover:bg-white/[.05]"
+          }`}
+        >
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-agente text-sm font-semibold text-white">
+            {iniciais(c.nome_propriedade)}
+            {c.aguardando && (
+              <span
+                className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-alerta dark:border-zinc-900"
+                aria-label="sem resposta"
+              />
+            )}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex items-baseline justify-between gap-2">
+              <span className={`truncate text-black dark:text-zinc-50 ${c.aguardando ? "font-bold" : "font-medium"}`}>
+                {c.nome_propriedade ?? "Fazenda sem nome"}
+              </span>
+              {c.ultima_em && (
+                <span
+                  className={`shrink-0 text-xs tabular-nums ${c.aguardando ? "font-semibold text-alerta-ink" : "text-zinc-500"}`}
+                >
+                  {quandoCurto(c.ultima_em)}
+                </span>
+              )}
+            </span>
+            <span className="truncate text-sm text-zinc-600 dark:text-zinc-400">{previa(c)}</span>
+            <span className="flex flex-wrap items-center gap-1 text-xs text-zinc-500">
+              {c.municipio && <span>{c.municipio}</span>}
+              {c.municipio && !!c.mensagens_7d && <span aria-hidden="true">·</span>}
+              {!!c.mensagens_7d && (
+                <span>
+                  {c.mensagens_7d} {c.mensagens_7d === 1 ? "mensagem" : "mensagens"} na semana
+                </span>
+              )}
+              {c.humano_ate && (
+                <span className="rounded-full bg-agente px-2 py-0.5 text-white">com {c.humano_nome ?? "gestor"}</span>
+              )}
+              {c.ensaio && (
+                <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-zinc-700 dark:bg-white/[.1] dark:text-zinc-300">
+                  ensaio
+                </span>
+              )}
+            </span>
+          </span>
+        </button>
+      </li>
+    );
+  }
+
+  function itemSemConversa(c: ConversaResumo) {
+    const ativa = c.telefone === selecionada;
+    return (
+      <li key={c.telefone}>
+        <button
+          type="button"
+          onClick={() => abrir(c.telefone)}
+          aria-current={ativa ? "true" : undefined}
+          className={`flex w-full gap-3 p-3 text-left ${
+            ativa ? "bg-agente-tint" : "hover:bg-black/[.03] dark:hover:bg-white/[.05]"
+          }`}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-sm font-semibold text-zinc-600 dark:bg-white/[.1] dark:text-zinc-300">
+            {iniciais(c.nome_propriedade)}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate font-medium text-zinc-700 dark:text-zinc-300">
+              {c.nome_propriedade ?? "Fazenda sem nome"}
+            </span>
+            <span className="truncate text-xs text-zinc-500">
+              {[c.municipio, telefoneLegivel(c.telefone)].filter(Boolean).join(" · ")}
+            </span>
+            <span className="text-xs text-zinc-500">
+              {c.ultimo_uso ? `Último uso do WhatsApp: ${soDia.format(new Date(c.ultimo_uso))} (bot antigo)` : "Nunca usou o WhatsApp"}
+            </span>
+          </span>
+        </button>
+      </li>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 sm:p-6">
       <div>
@@ -147,76 +297,98 @@ export function ConversasClient({
         </p>
       </div>
 
-      {aguardando > 0 && (
+      {assumidasEsperando > 0 && (
         <p className="rounded-2xl bg-alerta-tint p-3 text-sm text-alerta-ink">
-          {aguardando === 1
+          {assumidasEsperando === 1
             ? "1 conversa assumida tem mensagem do produtor esperando resposta."
-            : `${aguardando} conversas assumidas têm mensagem do produtor esperando resposta.`}
+            : `${assumidasEsperando} conversas assumidas têm mensagem do produtor esperando resposta.`}
         </p>
       )}
 
-      <div className="grid min-h-[32rem] gap-4 md:grid-cols-[20rem_1fr]">
+      <div className="grid gap-4 md:grid-cols-[22rem_1fr]">
         {/* lista */}
-        <div className={`flex flex-col gap-2 ${selecionada ? "hidden md:flex" : "flex"}`}>
+        <div className={`flex min-w-0 flex-col gap-2 ${selecionada ? "hidden md:flex" : "flex"}`}>
           <input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar fazenda ou telefone"
+            placeholder="Buscar fazenda, município ou telefone"
             aria-label="Buscar conversa"
             className={CAMPO_CLASSES}
           />
-          <ul className="flex max-h-[70vh] flex-col divide-y divide-black/[.08] overflow-y-auto rounded-2xl border border-black/[.08] dark:divide-white/[.145] dark:border-white/[.145]">
-            {filtradas.length === 0 && (
-              <li className="p-4 text-sm text-zinc-500">Nenhuma conversa.</li>
-            )}
-            {filtradas.map((c) => {
-              const pausada = !!c.humano_ate;
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar conversas">
+            {FILTROS.map((f) => {
+              const ativo = filtro === f.id;
+              const n = contagem[f.id];
               return (
-                <li key={c.telefone}>
-                  <button
-                    type="button"
-                    onClick={() => abrir(c.telefone)}
-                    className={`flex w-full flex-col gap-0.5 p-3 text-left ${
-                      c.telefone === selecionada ? "bg-agente-tint" : "hover:bg-black/[.03] dark:hover:bg-white/[.05]"
-                    }`}
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-black dark:text-zinc-50">
-                        {c.nome_propriedade ?? "Fazenda sem nome"}
-                      </span>
-                      <span className="shrink-0 font-mono text-xs tabular-nums text-zinc-500">{quando(c.ultima_em)}</span>
-                    </span>
-                    <span className="truncate text-sm text-zinc-600 dark:text-zinc-400">{previa(c)}</span>
-                    <span className="flex flex-wrap gap-1 text-xs">
-                      {pausada && (
-                        <span className="rounded-full bg-agente px-2 py-0.5 text-white">com {c.humano_nome ?? "gestor"}</span>
-                      )}
-                      {c.aguardando && (
-                        <span className="rounded-full bg-alerta-tint px-2 py-0.5 text-alerta-ink">sem resposta</span>
-                      )}
-                      {c.ensaio && (
-                        <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-zinc-700 dark:bg-white/[.1] dark:text-zinc-300">
-                          ensaio
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                </li>
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFiltro(f.id)}
+                  aria-pressed={ativo}
+                  className={`rounded-full px-3 py-1 text-sm ${
+                    ativo
+                      ? "bg-agente text-white"
+                      : "bg-agente-tint text-agente-ink hover:bg-agente/20"
+                  }`}
+                >
+                  {f.rotulo} <span className="tabular-nums opacity-80">{n}</span>
+                </button>
               );
             })}
-          </ul>
+          </div>
+
+          <div className="max-h-[calc(100vh-18rem)] min-h-64 overflow-y-auto rounded-2xl border border-black/[.08] dark:border-white/[.145]">
+            {filtradas.length === 0 && <p className="p-4 text-sm text-zinc-500">Nenhuma fazenda nesse filtro.</p>}
+            {conversando.length > 0 && (
+              <ul className="divide-y divide-black/[.08] dark:divide-white/[.145]">{conversando.map(itemConversa)}</ul>
+            )}
+            {caladas.length > 0 && (
+              <>
+                <p className="sticky top-0 border-y border-black/[.08] bg-zinc-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:border-white/[.145] dark:bg-zinc-900">
+                  Ainda não falaram com o agente ({caladas.length})
+                </p>
+                <ul className="divide-y divide-black/[.08] dark:divide-white/[.145]">{caladas.map(itemSemConversa)}</ul>
+              </>
+            )}
+          </div>
         </div>
 
         {/* conversa */}
-        <div className={`flex flex-col gap-3 ${selecionada ? "flex" : "hidden md:flex"}`}>
+        <div className={`flex min-w-0 flex-col gap-3 ${selecionada ? "flex" : "hidden md:flex"}`}>
           {!atual ? (
             <p className="rounded-2xl border border-dashed border-black/[.15] p-6 text-center text-zinc-500 dark:border-white/[.2]">
-              Escolha uma conversa.
+              Escolha uma fazenda na lista.
             </p>
+          ) : semConversa(atual) ? (
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => setSelecionada(null)}
+                className="self-start text-sm text-agente-ink underline md:hidden"
+              >
+                ← Conversas
+              </button>
+              <div className="rounded-2xl border border-black/[.08] p-4 dark:border-white/[.145]">
+                <p className="font-semibold text-black dark:text-zinc-50">{atual.nome_propriedade ?? "Fazenda sem nome"}</p>
+                <p className="text-sm text-zinc-500">
+                  {[atual.municipio, telefoneLegivel(atual.telefone)].filter(Boolean).join(" · ")}
+                </p>
+                <p className="mt-3 text-sm text-zinc-700 dark:text-zinc-300">
+                  Esse número ainda não mandou mensagem pro agente.
+                  {atual.ultimo_uso
+                    ? ` A última vez que a fazenda usou o WhatsApp foi em ${soDia.format(new Date(atual.ultimo_uso))}, ainda no bot antigo.`
+                    : " A fazenda nunca usou o WhatsApp."}
+                </p>
+                <p className="mt-2 text-sm text-zinc-500">
+                  Pelo painel só dá pra responder quem escreveu primeiro: mandar mensagem pra quem não escreveu
+                  arrisca o bloqueio do número do bot.
+                </p>
+              </div>
+            </div>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <button
                     type="button"
                     onClick={() => setSelecionada(null)}
@@ -225,7 +397,9 @@ export function ConversasClient({
                     ← Conversas
                   </button>
                   <p className="font-semibold text-black dark:text-zinc-50">{atual.nome_propriedade ?? "Fazenda sem nome"}</p>
-                  <p className="font-mono text-sm text-zinc-500">{telefoneLegivel(atual.telefone)}</p>
+                  <p className="text-sm text-zinc-500">
+                    {[atual.municipio, telefoneLegivel(atual.telefone)].filter(Boolean).join(" · ")}
+                  </p>
                 </div>
                 {comHumano ? (
                   <button
@@ -260,7 +434,7 @@ export function ConversasClient({
                 </p>
               )}
 
-              <div className="flex max-h-[60vh] min-h-64 flex-col gap-2 overflow-y-auto rounded-2xl border border-black/[.08] p-3 dark:border-white/[.145]">
+              <div className="flex max-h-[calc(100vh-22rem)] min-h-64 flex-col gap-2 overflow-y-auto rounded-2xl border border-black/[.08] p-3 dark:border-white/[.145]">
                 {mensagens.length === 0 && <p className="text-sm text-zinc-500">Carregando...</p>}
                 {mensagens.map((m) => {
                   const humano = m.direcao === "saida" && !!m.autor_nome;

@@ -832,6 +832,10 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   A mensagem do produtor que chega na pausa fica na fila; acabada a pausa sem resposta, o agente responde.
   A resposta do gestor fecha o lote (o agente não responde de novo o que ele já respondeu) e entra no
   histórico que o agente lê. Não grava em `interacoes_log` (não é atendimento do agente).
+- Lista (0077): também os números ATIVOS que nunca falaram com o agente do site (`tem_conversa=false`,
+  seção "Ainda não falaram", com o último uso do WhatsApp em `interacoes_log`, que inclui a época do
+  n8n); filtros Todas / Sem resposta / Com gestor / Ainda não falaram. Quem não escreveu não recebe
+  mensagem pelo painel (iniciar conversa arrisca bloquear o número).
 - **Perguntas** (`src/lib/gestor-perguntas.ts`): a IA (mesma chave; `IA_MODELO_PERGUNTAS`,
   `IA_RACIOCINIO_PERGUNTAS`, padrão "low") recebe o mapa do schema (`gestor_esquema_banco`) e roda SELECTs
   por `gestor_consultar_banco`, com a SESSÃO do gestor (tempo limite do papel authenticated). A função

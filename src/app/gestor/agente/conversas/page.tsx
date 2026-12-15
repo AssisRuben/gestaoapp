@@ -1,4 +1,5 @@
 import { exigirGestor } from "@/lib/propriedade";
+import { hojeBrasil } from "@/lib/datas";
 import { AgenteAbas } from "../agente-abas";
 import { ConversasClient } from "./conversas-client";
 import { listarConversas } from "./actions";
@@ -11,7 +12,7 @@ export default async function ConversasPage() {
   return (
     <>
       <AgenteAbas />
-      <ConversasClient iniciais={conversas} erroInicial={error ?? null} />
+      <ConversasClient iniciais={conversas} erroInicial={error ?? null} hoje={hojeBrasil()} />
     </>
   );
 }

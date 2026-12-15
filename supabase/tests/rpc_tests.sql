@@ -3085,6 +3085,20 @@ begin
       raise exception 'FALHOU [0076]: devolver deveria tirar a pausa';
     end if;
 
+    -- 0077: número ativo que nunca falou com o agente também aparece na lista, sem conversa
+    insert into usuarios_whatsapp (propriedade_id, telefone) values (v_propriedade_id, '5585900007707');
+    if not exists (select 1 from gestor_listar_conversas()
+                   where telefone = _telefone_chave('5585900007707') and not tem_conversa) then
+      raise exception 'FALHOU [0077]: número sem conversa deveria aparecer na lista';
+    end if;
+    if not (select tem_conversa and mensagens_7d >= 1 from gestor_listar_conversas() where telefone = v_tel) then
+      raise exception 'FALHOU [0077]: a conversa deveria vir com tem_conversa e as mensagens da semana';
+    end if;
+    update usuarios_whatsapp set ativo = false where telefone = '5585900007707';
+    if exists (select 1 from gestor_listar_conversas() where telefone = _telefone_chave('5585900007707')) then
+      raise exception 'FALHOU [0077]: número desativado sem conversa não entra na lista';
+    end if;
+
     -- ---------- lista de vacas ----------
     insert into vacas (propriedade_id, numero_identificacao, nome, status_produtivo)
       values (v_propriedade_id, 98001, 'Meias Branca', 'lactacao') returning id into v_vaca;

@@ -13,13 +13,21 @@ export type ConversaResumo = {
   propriedade_id: string | null;
   nome_propriedade: string | null;
   ensaio: boolean;
-  ultima_em: string;
+  ultima_em: string | null;
   ultima_direcao: "entrada" | "saida" | null;
   ultimo_texto: string | null;
   ultimo_tipo: "texto" | "audio" | "foto" | null;
   aguardando: boolean;
   humano_ate: string | null;
   humano_nome: string | null;
+  // 0077 (opcionais: a tela funciona antes da migration, só com as conversas)
+  municipio?: string | null;
+  /** false = número ativo que ainda não falou com o agente do site */
+  tem_conversa?: boolean;
+  ultimo_autor?: string | null;
+  mensagens_7d?: number;
+  /** última interação registrada em interacoes_log (inclui a época do n8n) */
+  ultimo_uso?: string | null;
 };
 
 export type MensagemConversa = {
@@ -33,7 +41,7 @@ export type MensagemConversa = {
 
 export async function listarConversas(): Promise<{ conversas: ConversaResumo[]; error?: string }> {
   if (!(await isGestor())) return { conversas: [], error: await semAcessoGestor() };
-  const { data, error } = await (await createClient()).rpc("gestor_listar_conversas", { p_limite: 150 });
+  const { data, error } = await (await createClient()).rpc("gestor_listar_conversas", { p_limite: 300 });
   if (error) return { conversas: [], error: error.message };
   return { conversas: (data ?? []) as ConversaResumo[] };
 }
