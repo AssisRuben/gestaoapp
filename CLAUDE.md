@@ -814,11 +814,30 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   vez de consultar (lento e com dado velho).
 - Ensaio com IA de verdade: `node scripts/ensaio-bot.mjs --telefone <Fazenda Teste> --grava` (precisa de
   um site rodando com a fila e a chave, no mesmo banco); mostra resposta e ferramentas de cada caso.
-- Simulador: `/gestor/simulador` (link na aba Agente). remoteJid `simulador:<telefone>`: nada sai pelo
-  WhatsApp, mas o que for registrado grava de verdade e conta no limite da fazenda.
+- O simulador do gestor saiu (15/12/2026, trocado pela aba Conversas). O ensaio ainda usa remoteJid
+  `simulador:<telefone>`: nada sai pelo WhatsApp, mas o que for registrado grava de verdade e conta no
+  limite da fazenda; a conversa aparece em Conversas marcada "ensaio".
 - Variáveis no Easypanel: `OPENAI_API_KEY`, `EVOLUTION_URL`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCIA`,
   `WHATSAPP_WEBHOOK_TOKEN`, `BOT_LIGADO`, `BOT_SO_TELEFONES`, `BOT_FILA`. A 0075 precisa estar no banco
   antes do deploy (sem ela o worker só registra o erro no log).
+
+## Aba Agente do gestor: Conversas e Perguntas (0076_conversas_humano_perguntas.sql)
+
+- Abas Engajamento (a tela antiga) · Conversas · Perguntas (`src/app/gestor/agente/`).
+- **Conversas**: lista e lê `bot_mensagens` (`gestor_listar_conversas`, `gestor_ler_conversa`). O gestor
+  ASSUME a conversa (`gestor_assumir_conversa`) ou responde direto (assume antes de enviar, envia pela
+  Evolution, grava com `gestor_gravar_resposta` — saída com `autor_id`). Assumida = `bot_conversas.humano_ate`
+  (2 h desde a última mensagem do gestor; "Devolver ao agente" zera): `bot_pegar_conversa` pula a conversa.
+  A mensagem do produtor que chega na pausa fica na fila; acabada a pausa sem resposta, o agente responde.
+  A resposta do gestor fecha o lote (o agente não responde de novo o que ele já respondeu) e entra no
+  histórico que o agente lê. Não grava em `interacoes_log` (não é atendimento do agente).
+- **Perguntas** (`src/lib/gestor-perguntas.ts`): a IA (mesma chave; `IA_MODELO_PERGUNTAS`,
+  `IA_RACIOCINIO_PERGUNTAS`, padrão "low") recebe o mapa do schema (`gestor_esquema_banco`) e roda SELECTs
+  por `gestor_consultar_banco`, com a SESSÃO do gestor (tempo limite do papel authenticated). A função
+  deixa a transação somente leitura antes de executar (nenhuma escrita passa, nem dentro de outra função),
+  aceita um SELECT/WITH só, recusa schemas do Supabase (auth, storage, vault...) e funções que leem por
+  texto (query_to_xml, regclass, ts_stat...), devolve até 200 linhas. Testes em `tests/banco.test.mjs`.
+  Regra de negócio nova que a IA precise saber vai no texto REGRAS de gestor-perguntas.ts.
 
 ## Cobertura atual (0038_cobertura_atual.sql)
 

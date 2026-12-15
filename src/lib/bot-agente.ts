@@ -25,6 +25,8 @@ export async function rodarAgente(p: {
    * Reescrever palavra por palavra um relatório longo custava ~10 s (08/12/2026).
    */
   passarDireto?: (nome: string, resultado: string) => string | null;
+  /** acabamento da resposta final (padrão: formato do WhatsApp, até 3000 letras) */
+  formatar?: (texto: string) => string;
 }): Promise<{ texto: string | null; chamadas: Chamada[]; motivo: string }> {
   const input: Item[] = [
     { role: "developer", content: p.contexto },
@@ -35,6 +37,7 @@ export async function rodarAgente(p: {
     { role: "user", content: p.mensagem },
   ];
   const chamadas: Chamada[] = p.chamadas ?? [];
+  const formatar = p.formatar ?? limparResposta;
 
   for (let volta = 0; volta < (p.maxVoltas ?? MAX_VOLTAS); volta++) {
     const { output } = await p.chamarModelo(input);
@@ -49,7 +52,7 @@ export async function rodarAgente(p: {
           if (c.type === "refusal") recusa = true;
         }
       }
-      const texto = limparResposta(textos.join("\n"));
+      const texto = formatar(textos.join("\n"));
       return { texto: texto || null, chamadas, motivo: recusa ? "recusa" : texto ? "fim" : "vazia" };
     }
 
@@ -72,7 +75,7 @@ export async function rodarAgente(p: {
     if (volta === 0 && pedidos.length === 1 && p.passarDireto) {
       const ultima = chamadas[chamadas.length - 1];
       const direto = p.passarDireto(ultima.nome, ultima.resultado);
-      if (direto) return { texto: limparResposta(direto), chamadas, motivo: "direto" };
+      if (direto) return { texto: formatar(direto), chamadas, motivo: "direto" };
     }
   }
   return { texto: null, chamadas, motivo: "voltas demais" };

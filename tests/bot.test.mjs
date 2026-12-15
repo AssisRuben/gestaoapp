@@ -183,6 +183,14 @@ ok(
 );
 ok(ag.limparResposta("# Título\n\n\n\n**a** e __b__") === "Título\n\n*a* e _b_", "limpa markdown");
 
+// perguntas do gestor (0076): acabamento próprio, sem o corte de 3000 letras do WhatsApp
+{
+  const longo = "**x** " + "a".repeat(5000);
+  const mf = modeloFalso([[fala(longo)]]);
+  const rf = await ag.rodarAgente({ contexto: "c", historico: [], mensagem: "p", chamarModelo: mf.chamar, executar, formatar: (t) => t.trim() });
+  ok(rf.texto === longo.trim(), "formatar: resposta do painel inteira, sem virar formato do WhatsApp");
+}
+
 const ctx = regras.contextoDaConversa({ hoje: "2026-12-08", fazenda: "Fazenda Sousa", produtor: "Zé", respostaFalada: true, fotoDisponivel: false });
 ok(ctx.includes("08/12/2026") && ctx.includes("Fazenda Sousa") && ctx.includes("FALADA"), "contexto: data, fazenda e aviso de resposta falada");
 ok(!regras.contextoDaConversa({ hoje: "2026-12-08", fazenda: null, produtor: null, respostaFalada: false, fotoDisponivel: true }).includes("FALADA"), "contexto: texto não pede resposta falada");

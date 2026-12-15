@@ -23,38 +23,61 @@ const FOTO_VALE_MIN = 15;
 // Modelo
 // ============================================================
 
-const chamarOpenAI: ChamarModelo = async (input: Item[]) => {
-  const chave = process.env.OPENAI_API_KEY;
-  if (!chave) throw new Error("OPENAI_API_KEY não está configurada");
-  const modelo = process.env.IA_MODELO || MODELO_PADRAO;
-  const raciocinio = /^(gpt-5|o\d)/.test(modelo);
-  // "minimal" responde mais rápido (08/12/2026); IA_RACIOCINIO=low volta ao anterior sem mexer no código
-  const esforco = process.env.IA_RACIOCINIO || "minimal";
-  const r = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: modelo,
-      instructions: REGRAS_AGENTE,
-      input,
-      tools: FERRAMENTAS.map((f) => ({
-        type: "function",
-        name: f.nome,
-        description: f.descricao,
-        parameters: f.parametros,
-        strict: false,
-      })),
-      store: false,
-      max_output_tokens: 6000,
-      // store:false — o raciocínio volta criptografado pra seguir nas próximas voltas
-      ...(raciocinio ? { reasoning: { effort: esforco }, include: ["reasoning.encrypted_content"] } : {}),
-    }),
-    signal: AbortSignal.timeout(90_000),
-  });
-  if (!r.ok) throw new Error(`OpenAI ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  const j = (await r.json()) as { output?: Item[] };
-  return { output: Array.isArray(j.output) ? j.output : [] };
-};
+export type FerramentaModelo = { nome: string; descricao: string; parametros: Record<string, unknown> };
+
+/**
+ * Chamada à Responses API da OpenAI com as instruções e ferramentas dadas. O bot usa as regras do
+ * WhatsApp; as perguntas do gestor (gestor-perguntas.ts) usam outras, com a mesma chave.
+ */
+export function criarChamadaOpenAI(p: {
+  instrucoes: string;
+  ferramentas: FerramentaModelo[];
+  modelo?: string;
+  esforco?: string;
+  maxTokens?: number;
+}): ChamarModelo {
+  return async (input: Item[]) => {
+    const chave = process.env.OPENAI_API_KEY;
+    if (!chave) throw new Error("OPENAI_API_KEY não está configurada");
+    const modelo = p.modelo || MODELO_PADRAO;
+    const raciocinio = /^(gpt-5|o\d)/.test(modelo);
+    const r = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: modelo,
+        instructions: p.instrucoes,
+        input,
+        tools: p.ferramentas.map((f) => ({
+          type: "function",
+          name: f.nome,
+          description: f.descricao,
+          parameters: f.parametros,
+          strict: false,
+        })),
+        store: false,
+        max_output_tokens: p.maxTokens ?? 6000,
+        // store:false — o raciocínio volta criptografado pra seguir nas próximas voltas
+        ...(raciocinio
+          ? { reasoning: { effort: p.esforco || "minimal" }, include: ["reasoning.encrypted_content"] }
+          : {}),
+      }),
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!r.ok) throw new Error(`OpenAI ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    const j = (await r.json()) as { output?: Item[] };
+    return { output: Array.isArray(j.output) ? j.output : [] };
+  };
+}
+
+// "minimal" responde mais rápido (08/12/2026); IA_RACIOCINIO=low volta ao anterior sem mexer no código
+const chamarOpenAI: ChamarModelo = (input) =>
+  criarChamadaOpenAI({
+    instrucoes: REGRAS_AGENTE,
+    ferramentas: FERRAMENTAS,
+    modelo: process.env.IA_MODELO,
+    esforco: process.env.IA_RACIOCINIO || "minimal",
+  })(input);
 
 // ============================================================
 // Ferramentas

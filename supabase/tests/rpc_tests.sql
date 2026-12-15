@@ -3039,6 +3039,52 @@ begin
       raise exception 'FALHOU [0075]: concluir deveria tirar a conversa da fila';
     end if;
 
+    -- conversa assumida pelo gestor (0076): o agente não pega enquanto a pausa vale; acabou, pega
+    perform bot_receber_mensagem(v_tel || '@s.whatsapp.net', 'T76-1', 'texto', 'quero falar com o técnico', 0);
+    update bot_conversas set responder_em = '2000-01-01', humano_ate = clock_timestamp() + interval '1 hour'
+      where telefone = v_tel;
+    v_conv := bot_pegar_conversa(180);
+    if v_conv->>'telefone' is not distinct from v_tel then
+      raise exception 'FALHOU [0076]: conversa assumida pelo gestor não pode ir pro agente';
+    end if;
+    update bot_conversas set humano_ate = clock_timestamp() - interval '1 second' where telefone = v_tel;
+    v_conv := bot_pegar_conversa(180);
+    if v_conv->>'telefone' is distinct from v_tel then
+      raise exception 'FALHOU [0076]: acabada a pausa, o agente responde o que ficou (veio %)', v_conv;
+    end if;
+    perform bot_concluir_conversa(v_tel, (v_conv->>'trava')::timestamptz);
+    update bot_conversas set humano_ate = null where telefone = v_tel;
+
+    -- assumir, responder e devolver: só gestor
+    perform set_config('request.jwt.claim.sub', gen_random_uuid()::text, true);
+    begin
+      perform gestor_assumir_conversa(v_tel, true);
+      raise exception 'FALHOU [0076]: quem não é gestor não assume conversa';
+    exception when others then
+      if sqlerrm not like 'apenas o gestor%' then raise; end if;
+    end;
+    perform set_config('request.jwt.claim.sub', v_usuario_id::text, true);
+    insert into gestores (usuario_id) values (v_usuario_id) on conflict do nothing;
+    v_r := gestor_assumir_conversa(v_tel, true);
+    if not (v_r->>'ok')::boolean or (select humano_ate from bot_conversas where telefone = v_tel) <= clock_timestamp() then
+      raise exception 'FALHOU [0076]: assumir deveria pausar o agente (veio %)', v_r;
+    end if;
+    v_r := gestor_gravar_resposta(v_tel, 'Oi, aqui é o técnico. Já te ligo.');
+    if not (v_r->>'ok')::boolean
+       or not exists (select 1 from bot_mensagens where telefone = v_tel and direcao = 'saida' and autor_id = v_usuario_id) then
+      raise exception 'FALHOU [0076]: a resposta do gestor deveria ficar na conversa com o autor (veio %)', v_r;
+    end if;
+    if not (select aguardando = false and humano_ate is not null from gestor_listar_conversas() where telefone = v_tel) then
+      raise exception 'FALHOU [0076]: a lista deveria mostrar a conversa respondida e com o gestor';
+    end if;
+    if (select autor_nome from gestor_ler_conversa(v_tel) order by id desc limit 1) is null then
+      raise exception 'FALHOU [0076]: a resposta do gestor deveria vir com o nome do autor';
+    end if;
+    v_r := gestor_assumir_conversa(v_tel, false);
+    if (select humano_ate from bot_conversas where telefone = v_tel) is not null then
+      raise exception 'FALHOU [0076]: devolver deveria tirar a pausa';
+    end if;
+
     -- ---------- lista de vacas ----------
     insert into vacas (propriedade_id, numero_identificacao, nome, status_produtivo)
       values (v_propriedade_id, 98001, 'Meias Branca', 'lactacao') returning id into v_vaca;

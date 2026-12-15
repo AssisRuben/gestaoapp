@@ -87,7 +87,7 @@ src/lib/bot-audio.ts              Whisper (whisper-1, pt) e resposta falada (gpt
 src/lib/bot-agente.ts             (fase 3) regras, histórico, laço de ferramentas (máx. 8 voltas)
 src/lib/bot-ferramentas.ts        (fase 3) definição + execução; telefone vem da conversa, nunca do modelo
 src/app/api/whatsapp/evolution/route.ts   webhook (?token=WHATSAPP_WEBHOOK_TOKEN)
-src/app/gestor/simulador/         conversar como uma fazenda sem WhatsApp (só gestor; link na aba Agente)
+src/app/gestor/agente/conversas/  conversas do agente; o gestor assume e responde (0076; substituiu o simulador)
 ```
 
 Variáveis no Easypanel: `OPENAI_API_KEY`, `IA_MODELO`, `EVOLUTION_URL`, `EVOLUTION_APIKEY`,

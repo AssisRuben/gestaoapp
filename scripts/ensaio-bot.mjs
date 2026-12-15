@@ -1,7 +1,7 @@
 // Ensaio do agente do WhatsApp com a IA de verdade (fase 3 de deploy/PLANO_AGENTE_SITE.md).
 //
 // Manda mensagens (as dos produtores no log de 19/11 a 08/12/2026, adaptadas) pela mesma fila do
-// simulador do gestor e mostra a resposta e as ferramentas que o agente usou — pra revisão humana
+// WhatsApp (remoteJid "simulador:", nada sai pelo WhatsApp) e mostra a resposta e as ferramentas que o agente usou — pra revisão humana
 // antes de trocar o prompt, o modelo ou ligar o piloto. Não confere sozinho: os dados mudam.
 //
 // Precisa de um site rodando com a fila ligada e a OPENAI_API_KEY (npx next dev, ou o site da

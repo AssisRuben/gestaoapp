@@ -115,6 +115,58 @@ try {
   process.exit(1);
 }
 
+// perguntas do gestor ao banco (0076): só leitura, só schema public, só gestor. Cada caso na
+// própria transação — a função deixa a transação somente leitura.
+try {
+  const sub = (await db.query(`select id::text from auth.users where email = 'teste@exemplo.invalid'`)).rows[0].id;
+  await db.exec(`insert into gestores (usuario_id) values ('${sub}') on conflict do nothing`);
+  const consultar = async (sql, comoGestor = true) => {
+    await db.exec("begin");
+    try {
+      await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [comoGestor ? sub : crypto.randomUUID()]);
+      return (await db.query("select gestor_consultar_banco($1) r", [sql])).rows[0].r;
+    } finally {
+      await db.exec("rollback");
+    }
+  };
+  const recusa = async (sql, trecho, comoGestor = true) => {
+    try {
+      await consultar(sql, comoGestor);
+    } catch (e) {
+      if (String(e.message).includes(trecho)) return;
+      throw new Error(`"${sql}": esperava "${trecho}", veio "${e.message}"`);
+    }
+    throw new Error(`"${sql}" deveria ser recusada`);
+  };
+
+  const linhas = await consultar("select count(*)::int as n from propriedades -- comentário no fim\n;");
+  if (!Array.isArray(linhas) || typeof linhas[0]?.n !== "number") throw new Error(`select simples: ${JSON.stringify(linhas)}`);
+  const muitas = await consultar("select g from generate_series(1, 1000) g");
+  if (muitas.length !== 200) throw new Error(`limite de linhas: veio ${muitas.length}`);
+
+  await recusa("delete from financeiro", "só consultas SELECT");
+  await recusa("select 1; delete from financeiro", "uma consulta só");
+  await recusa("with x as (delete from financeiro returning 1) select * from x", "WITH");
+  await recusa("select nextval('bot_mensagens_id_seq')", "read-only");
+  // função que grava chamada de dentro do select: a transação somente leitura recusa
+  await db.exec(`create function _teste_grava() returns int language sql as
+    $$ insert into interacoes_log (intencao_detectada) values ('teste') returning 1 $$`);
+  await recusa("select _teste_grava()", "read-only");
+  await db.exec("drop function _teste_grava()");
+  await recusa("select * from auth.users", "schema public");
+  await recusa(`select * from "auth" . "users"`, "schema public");
+  await recusa("select * from auth/**/.users", "comentários");
+  await recusa("select query_to_xml('select * from auth.users', true, true, '')", "schema public");
+  await recusa("select query_to_xml('select 1', true, true, '')", "não permitid");
+  await recusa("select 'users'::regclass", "não permitid");
+  await recusa("select 1", "apenas o gestor", false);
+  await db.exec(`delete from gestores where usuario_id = '${sub}'`);
+  console.log("perguntas do gestor ao banco (só leitura): ok");
+} catch (e) {
+  console.error(`FALHOU nas perguntas do gestor ao banco: ${e.message}`);
+  process.exit(1);
+}
+
 // o diagnóstico de dados antigos (rodado à mão no SQL Editor) precisa continuar válido
 try {
   const { rows } = await db.query(ler("supabase/diagnosticos/dados_antigos.sql"));

@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { exigirGestor } from "@/lib/propriedade";
 import { getInteracoesRecentesCache, getResumoFazendasCache } from "@/lib/cached-data";
 import { normalizarResumo, hojeBrasil } from "@/lib/gestor";
 import { formatarDataBR } from "../../(app)/format";
 import { AgenteClient, type Interacao } from "./agente-client";
+import { AgenteAbas } from "./agente-abas";
 
 const DIAS_PERIODO = 30;
 
@@ -55,20 +55,12 @@ export default async function GestorAgentePage() {
 
   return (
     <>
+      <AgenteAbas />
       <AgenteClient
         interacoes={interacoes}
         fazendas={fazendas}
         periodo={`${formatarDataBR(inicio.toISOString().slice(0, 10))} a ${formatarDataBR(hoje)}`}
       />
-      {/* atendimento do WhatsApp no site (deploy/PLANO_AGENTE_SITE.md): conversa de teste sem celular */}
-      <div className="px-4 pb-6 sm:px-6">
-        <Link
-          href="/gestor/simulador"
-          className="inline-block rounded-md border border-agente px-4 py-2.5 font-medium text-agente-ink"
-        >
-          Simulador do WhatsApp
-        </Link>
-      </div>
     </>
   );
 }
