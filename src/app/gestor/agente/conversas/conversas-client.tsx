@@ -35,8 +35,9 @@ function iniciais(nome: string | null) {
   const palavras = (nome ?? "?")
     .replace(/^(fazenda|faz\.|s[ií]tio|ch[aá]cara|assoc\.?|associa[çc][ãa]o|secretaria|secret[áa]ria)\s+(d[aeo]s?\s+)?/i, "")
     .split(/\s+/)
-    .filter((p) => p.length > 2 || /^\d/.test(p));
-  const letras = (palavras.length >= 2 ? palavras[0][0] + palavras[1][0] : (palavras[0] ?? nome ?? "?").slice(0, 2));
+    // só palavras de letras com mais de 2 ("Sitio Moreira 01" → MO, não M0; "da", "de" ficam de fora)
+    .filter((p) => p.length > 2 && /^\p{L}/u.test(p));
+  const letras = palavras.length >= 2 ? palavras[0][0] + palavras[1][0] : (palavras[0] ?? nome ?? "?").slice(0, 2);
   return letras.toUpperCase();
 }
 
@@ -139,6 +140,18 @@ export function ConversasClient({
       );
     });
   }, [conversas, busca, filtro]);
+
+  /** a fazenda já conversa com o agente por outro número? (ex.: Fazenda Teste com 3 números) */
+  const outroNumero = (c: ConversaResumo) =>
+    conversas.find((x) => !semConversa(x) && x.propriedade_id && x.propriedade_id === c.propriedade_id) ?? null;
+
+  /** linha do último uso de quem ainda não falou com o agente */
+  const usoSemConversa = (c: ConversaResumo) => {
+    const outro = outroNumero(c);
+    if (outro) return `Outro número: a fazenda conversa pelo ${telefoneLegivel(outro.telefone)}`;
+    if (c.ultimo_uso) return `Último uso do WhatsApp: ${soDia.format(new Date(c.ultimo_uso))} (bot antigo)`;
+    return "Nunca usou o WhatsApp";
+  };
 
   const conversando = filtradas.filter((c) => !semConversa(c));
   const caladas = filtradas.filter(semConversa);
@@ -276,9 +289,7 @@ export function ConversasClient({
             <span className="truncate text-xs text-zinc-500">
               {[c.municipio, telefoneLegivel(c.telefone)].filter(Boolean).join(" · ")}
             </span>
-            <span className="text-xs text-zinc-500">
-              {c.ultimo_uso ? `Último uso do WhatsApp: ${soDia.format(new Date(c.ultimo_uso))} (bot antigo)` : "Nunca usou o WhatsApp"}
-            </span>
+            <span className="text-xs text-zinc-500">{usoSemConversa(c)}</span>
           </span>
         </button>
       </li>
@@ -375,10 +386,21 @@ export function ConversasClient({
                 </p>
                 <p className="mt-3 text-sm text-zinc-700 dark:text-zinc-300">
                   Esse número ainda não mandou mensagem pro agente.
-                  {atual.ultimo_uso
-                    ? ` A última vez que a fazenda usou o WhatsApp foi em ${soDia.format(new Date(atual.ultimo_uso))}, ainda no bot antigo.`
-                    : " A fazenda nunca usou o WhatsApp."}
+                  {outroNumero(atual)
+                    ? ` A fazenda conversa pelo ${telefoneLegivel(outroNumero(atual)!.telefone)}.`
+                    : atual.ultimo_uso
+                      ? ` A última vez que a fazenda usou o WhatsApp foi em ${soDia.format(new Date(atual.ultimo_uso))}, ainda no bot antigo.`
+                      : " A fazenda nunca usou o WhatsApp."}
                 </p>
+                {outroNumero(atual) && (
+                  <button
+                    type="button"
+                    onClick={() => abrir(outroNumero(atual)!.telefone)}
+                    className="mt-2 text-sm text-agente-ink underline"
+                  >
+                    Abrir a conversa da fazenda
+                  </button>
+                )}
                 <p className="mt-2 text-sm text-zinc-500">
                   Pelo painel só dá pra responder quem escreveu primeiro: mandar mensagem pra quem não escreveu
                   arrisca o bloqueio do número do bot.
