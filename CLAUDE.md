@@ -511,10 +511,11 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
 ## Deploy por imagem (08/12/2026)
 
 - `Dockerfile` (Next `output: "standalone"`) → `.github/workflows/imagem.yml` monta e publica
-  `ghcr.io/assisruben/gestaoapp` depois que a Verificação passa no main; com o secret
-  `EASYPANEL_DEPLOY_URL`, implanta e espera `/api/saude?vivo=1` responder com o commit. Só as
+  `ghcr.io/assisruben/gestaoapp` depois que a Verificação passa no main; com os secrets
+  `COOLIFY_WEBHOOK` + `COOLIFY_TOKEN`, manda o Coolify implantar e espera `/api/saude?vivo=1`
+  responder com o commit (15 min). Hospedagem: Coolify na VPS nova (dez/2026; antes Easypanel). Só as
   `NEXT_PUBLIC_*` entram no build (secrets do GitHub); service role e chaves vão no Environment do
-  Easypanel. Passo a passo e como voltar versão: `deploy/README.md`.
+  Coolify. Passo a passo e como voltar versão: `deploy/README.md`.
 - `GET /api/saude` (público, fora do proxy): banco + fila do WhatsApp parada há mais de 2 min → 503;
   `?vivo=1` é o HEALTHCHECK do contêiner (não consulta o banco).
 - Rodar a imagem ou o site no computador contra a produção: `BOT_FILA=false`, senão a fila local
@@ -817,7 +818,7 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
 - O simulador do gestor saiu (15/12/2026, trocado pela aba Conversas). O ensaio ainda usa remoteJid
   `simulador:<telefone>`: nada sai pelo WhatsApp, mas o que for registrado grava de verdade e conta no
   limite da fazenda; a conversa aparece em Conversas marcada "ensaio".
-- Variáveis no Easypanel: `OPENAI_API_KEY`, `EVOLUTION_URL`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCIA`,
+- Variáveis no Coolify: `OPENAI_API_KEY`, `EVOLUTION_URL`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCIA`,
   `WHATSAPP_WEBHOOK_TOKEN`, `BOT_LIGADO`, `BOT_SO_TELEFONES`, `BOT_FILA`. A 0075 precisa estar no banco
   antes do deploy (sem ela o worker só registra o erro no log).
 

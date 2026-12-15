@@ -1,4 +1,4 @@
-# Hospedagem (gestaopec.com.br via Easypanel)
+# Hospedagem (gestaopec.com.br via Coolify)
 
 > Este documento descrevia antes uma hospedagem self-hosted no PC via
 > Cloudflare Tunnel + NSSM (`GestaoAppNext`/`GestaoAppCloudflared`). Essa
@@ -9,8 +9,11 @@
 
 ## Onde roda
 
-**Easypanel** na VPS, projeto `fazendaleite`, app `gestaopec`. Banco, login e
-fotos no Supabase.
+**Coolify** na VPS nova (desde dezembro de 2026; antes, Easypanel em outra VPS), rodando a imagem
+`ghcr.io/assisruben/gestaoapp:latest`, atrás do Cloudflare. Banco, login e fotos no Supabase.
+
+A VPS antiga do Easypanel tem que ficar DESLIGADA (ou o app parado): o site dentro dela também tem a
+fila do WhatsApp e atenderia as conversas junto com o Coolify (é o mesmo banco).
 
 ## Deploy por imagem (desde 08/12/2026)
 
@@ -21,9 +24,10 @@ O site vira uma imagem Docker montada no GitHub, não na VPS:
 2. Passou → a **Imagem Docker** (`.github/workflows/imagem.yml`) monta o
    `Dockerfile` e publica `ghcr.io/assisruben/gestaoapp:latest` e
    `ghcr.io/assisruben/gestaoapp:<commit>`. Commit com ✗ nunca vira imagem.
-3. Com o webhook configurado (abaixo), o mesmo workflow manda o Easypanel
+3. Com o webhook configurado (abaixo), o mesmo workflow manda o Coolify
    implantar e espera `https://gestaopec.com.br/api/saude?vivo=1` responder com
-   o commit novo; sem o webhook, implantar é um clique no Easypanel.
+   o commit novo (até 15 min); sem o webhook, implantar é um clique em
+   **Redeploy** no Coolify.
 
 A service role e as outras chaves **não entram na imagem**: só as
 `NEXT_PUBLIC_*` (que o Next grava no código do navegador e são públicas de
@@ -39,28 +43,28 @@ qualquer jeito). Antes, o Nixpacks gravava a service role nas camadas da imagem.
 3. **Pacote da imagem**: GitHub → seu perfil → Packages → `gestaoapp` →
    Package settings → Change visibility → **Public** (a imagem não tem segredo;
    o código já é público). Se preferir privada: crie um token com
-   `read:packages` e cadastre em Easypanel → app → Source → credenciais do
-   registro.
-4. **Easypanel** → `fazendaleite` → `gestaopec`:
-   - Source: **Docker Image** = `ghcr.io/assisruben/gestaoapp:latest` (sai o
-     GitHub/Nixpacks).
-   - Environment (na hora de subir, não no build): `NEXT_PUBLIC_SUPABASE_URL`,
-     `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
-     `OPENAI_API_KEY` e as do WhatsApp quando chegar a hora (`EVOLUTION_URL`,
-     `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCIA`, `WHATSAPP_WEBHOOK_TOKEN`,
+   `read:packages` e cadastre no Coolify (Keys & Tokens / registro do Docker).
+4. **Coolify** → app do site:
+   - Tipo **Docker Image** = `ghcr.io/assisruben/gestaoapp:latest`.
+   - Environment Variables (na hora de subir, não no build): `NEXT_PUBLIC_SUPABASE_URL`,
+     `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY` e as do
+     WhatsApp (`EVOLUTION_URL`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCIA`, `WHATSAPP_WEBHOOK_TOKEN`,
      `BOT_LIGADO`, `BOT_SO_TELEFONES` — ver `deploy/PLANO_AGENTE_SITE.md`).
-     Apague os build args antigos.
-   - Domains: porta **3000** (a mesma de antes).
+   - Porta exposta **3000**; domínio `gestaopec.com.br`.
    - Deploy. Conferir: `https://gestaopec.com.br/api/saude` deve responder
      `{"ok":true,"versao":"<commit>"...}`.
-5. **Deploy automático** (opcional): Easypanel → app → Deployments → copie o
-   *Deploy Webhook* → GitHub secret `EASYPANEL_DEPLOY_URL`.
+5. **Deploy automático** (opcional):
+   - Coolify → **Keys & Tokens** → API Tokens → crie um token com permissão **deploy** → GitHub
+     secret `COOLIFY_TOKEN`.
+   - Coolify → app → **Webhooks** → copie o *Deploy Webhook* (`https://<coolify>/api/v1/deploy?uuid=...`)
+     → GitHub secret `COOLIFY_WEBHOOK`.
+   - Apague o secret antigo `EASYPANEL_DEPLOY_URL`.
 
 ### Voltar pra uma versão anterior
 
-Easypanel → Source → troque `:latest` pelo commit que funcionava
+Coolify → app → troque a tag `:latest` pelo commit que funcionava
 (`ghcr.io/assisruben/gestaoapp:<commit>`, a lista está em GitHub → Packages →
-gestaoapp) → Deploy. Depois volte pra `:latest`.
+gestaoapp) → Redeploy. Depois volte pra `:latest`.
 
 ### Montar a imagem no computador
 
@@ -84,6 +88,5 @@ WhatsApp com a produção (é o mesmo banco).
 ## Antes do deploy por imagem (histórico)
 
 Até 08/12/2026 o Easypanel puxava o GitHub e montava com Nixpacks (`npm start`).
-Esse caminho ainda funciona (o `next start` só avisa que o projeto usa
-`output: standalone`) e serve de reserva enquanto a troca não é feita. Falha
-`npm error network` no `npm ci` era transitória: tentar de novo resolvia.
+De 08/12 até a mudança pro Coolify, o Easypanel rodava a imagem do GHCR, implantada pelo webhook
+`EASYPANEL_DEPLOY_URL` (saiu do workflow em 15/12/2026).

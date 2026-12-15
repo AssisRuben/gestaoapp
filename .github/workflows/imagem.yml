@@ -1,10 +1,11 @@
 # Monta a imagem do site e publica em ghcr.io/assisruben/gestaoapp (deploy/README.md). Roda depois
 # que a Verificação (lint, tipos, testes, build) passa no main — commit com ✗ nunca vira imagem.
-# Com o secret EASYPANEL_DEPLOY_URL, também implanta no Easypanel e espera a versão nova responder.
+# Com os secrets do Coolify, também manda o Coolify implantar e espera a versão nova responder.
 #
 # Secrets do repositório (Settings → Secrets and variables → Actions):
 #   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY — vão pro build (públicas de qualquer jeito)
-#   EASYPANEL_DEPLOY_URL (opcional) — webhook de deploy do app no Easypanel
+#   COOLIFY_WEBHOOK e COOLIFY_TOKEN (opcionais) — Deploy Webhook do app no Coolify e um token da API
+#   com permissão de deploy (deploy/README.md). Sem eles, implantar é um clique no Coolify.
 name: Imagem Docker
 
 on:
@@ -30,7 +31,8 @@ jobs:
     timeout-minutes: 30
     env:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-      DEPLOY_URL: ${{ secrets.EASYPANEL_DEPLOY_URL }}
+      COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
       SITE: https://gestaopec.com.br
       # sem os secrets do build ainda (deploy/README.md, "Configurar"): avisa e não monta
       TEM_CHAVES: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL != '' && secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY != '' }}
@@ -68,7 +70,7 @@ jobs:
           context: .
           push: true
           platforms: linux/amd64
-          # um manifesto só (sem attestation): o Docker Swarm do Easypanel entende sem rodeios
+          # um manifesto só (sem attestation): qualquer painel (Coolify, Swarm) baixa sem rodeios
           provenance: false
           sbom: false
           build-args: |
@@ -82,19 +84,22 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Implantar no Easypanel
-        if: env.TEM_CHAVES == 'true' && env.DEPLOY_URL != ''
-        run: curl -fsS -m 30 -X POST "$DEPLOY_URL" -o /dev/null
-
-      # o Easypanel pode dizer "Success" com o app fora do ar: só vale quando o site responde com este commit
-      - name: Conferir se a versão nova está no ar
-        if: env.TEM_CHAVES == 'true' && env.DEPLOY_URL != ''
+      # Coolify com a imagem do GHCR baixa a :latest; Coolify que monta pelo GitHub faz o build dele
+      - name: Implantar no Coolify
+        if: env.TEM_CHAVES == 'true' && env.COOLIFY_WEBHOOK != '' && env.COOLIFY_TOKEN != ''
         run: |
-          for i in $(seq 1 36); do
+          curl -fsS -m 30 -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK"
+
+      # o painel pode dizer "Success" com o app fora do ar: só vale quando o site responde com este commit.
+      # 15 minutos: dá tempo também pro Coolify que monta o site ele mesmo.
+      - name: Conferir se a versão nova está no ar
+        if: env.TEM_CHAVES == 'true' && env.COOLIFY_WEBHOOK != '' && env.COOLIFY_TOKEN != ''
+        run: |
+          for i in $(seq 1 90); do
             v=$(curl -fsS -m 10 "$SITE/api/saude?vivo=1" | grep -o '"versao":"[^"]*"' | cut -d'"' -f4 || true)
             if [ "$v" = "$SHA" ]; then echo "No ar: $v"; exit 0; fi
             echo "Aguardando... no ar agora: ${v:-fora do ar ou versão antiga}"
             sleep 10
           done
-          echo "::error::A versão nova não entrou no ar em 6 minutos. Veja o app no Easypanel."
+          echo "::error::A versão nova não entrou no ar em 15 minutos. Veja os Deployments do app no Coolify."
           exit 1
