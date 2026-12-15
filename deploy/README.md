@@ -59,6 +59,14 @@ qualquer jeito). Antes, o Nixpacks gravava a service role nas camadas da imagem.
    - Coolify → app → **Webhooks** → copie o *Deploy Webhook* (`https://<coolify>/api/v1/deploy?uuid=...`)
      → GitHub secret `COOLIFY_WEBHOOK`.
    - Apague o secret antigo `EASYPANEL_DEPLOY_URL`.
+   - O workflow chama o webhook com **POST** (desde o Coolify 4.7 o GET devolve 405).
+
+### Deploy pelo computador (sem esperar o GitHub)
+
+`.env.coolify` (ignorado pelo git) com `COOLIFY_URL` e `COOLIFY_TOKEN` (permissões deploy + read).
+App `gestaopec` = uuid `umxfwszg0n2smdgi06pumv2q`. Disparar: `POST {COOLIFY_URL}/api/v1/deploy?uuid=<uuid>&force=false`
+com `Authorization: Bearer <token>`; acompanhar: `GET /api/v1/deployments/<deployment_uuid>` (status
+`finished`/`failed`). Depois conferir `/api/saude`. O token enxerga os outros apps do servidor: mexer só no gestaopec.
 
 ### Voltar pra uma versão anterior
 

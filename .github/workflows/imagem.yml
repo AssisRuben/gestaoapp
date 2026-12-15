@@ -88,7 +88,8 @@ jobs:
       - name: Implantar no Coolify
         if: env.TEM_CHAVES == 'true' && env.COOLIFY_WEBHOOK != '' && env.COOLIFY_TOKEN != ''
         run: |
-          curl -fsS -m 30 -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK"
+          # Coolify 4.7+: o endpoint de deploy só aceita POST (GET devolve 405)
+          curl -fsS -m 30 -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK"
 
       # o painel pode dizer "Success" com o app fora do ar: só vale quando o site responde com este commit.
       # 15 minutos: dá tempo também pro Coolify que monta o site ele mesmo.
