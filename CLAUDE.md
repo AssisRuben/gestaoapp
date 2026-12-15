@@ -796,7 +796,8 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   intenção que cada uma grava no log (os nomes do n8n, pra aba Agente continuar comparável).
 - `bot-agente.ts` (sem rede nem banco): o laço — modelo → ferramentas → modelo, até 8 voltas; erro de
   ferramenta volta como texto pro modelo. Testado com um modelo falso em `tests/bot.test.mjs`.
-- `bot-agente-openai.ts`: Responses API da OpenAI por fetch (`IA_MODELO`, padrão gpt-5-mini; store
+- `bot-agente-openai.ts`: Responses API da OpenAI por fetch (`IA_MODELO`, padrão gpt-5.4-mini — o gpt-5-mini foi aposentado
+  pela OpenAI e deu erro em todo atendimento de 12 a 15/12/2026; store
   false com o raciocínio criptografado) e o executor: cada ferramenta chama uma `bot_*` com o telefone
   DA CONVERSA. Vaca por nome que não bate exato → `bot_buscar_vaca` devolve os parecidos e o agente
   pergunta. Parto sem data é recusado pelo executor (o agente pergunta). Botijão usa a última foto não
@@ -806,7 +807,8 @@ do bot passam pelas funções do banco — ver seções "Bot: todas as escritas 
   em vez de voltar pra fila — senão uma despesa, que não é recusada quando repete, entraria em dobro.
 - Envio por `bot-whatsapp.ts` (`WHATSAPP_PROVEDOR`, hoje só `evolution`): a API oficial da Meta entra ali.
 - **Tempo de resposta** (08/12/2026, 15–24 s na estreia): espera de 4 s pra juntar mensagens
-  (`ESPERA_S`), raciocínio `minimal` (`IA_RACIOCINIO=low` volta ao anterior) e consulta pronta direto —
+  (`ESPERA_S`), raciocínio `IA_RACIOCINIO` (padrão `low`; o 5.4-mini recusa `minimal`, o mais rápido
+  nele é `none`) e consulta pronta direto —
   se na 1ª volta o modelo pede UMA consulta de texto pronto (consultar_vaca, relatorio,
   consultar_financeiro) e ela dá certo, o texto do banco vai pro produtor sem a 2ª volta (`passarDireto`;
   pergunta por áudio pede a versão curta do banco). Registros sempre voltam pro modelo (pode haver passo

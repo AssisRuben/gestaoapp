@@ -13,7 +13,10 @@ import type { Atendente } from "./bot-atendimento";
 type Db = ReturnType<typeof createServiceClient>;
 type Args = Record<string, unknown>;
 
-const MODELO_PADRAO = "gpt-5-mini";
+// gpt-5-mini foi aposentado pela OpenAI (erro 404 desde 12/12/2026: o agente respondeu "tive um
+// problema" pra todo mundo até trocarem IA_MODELO no Coolify). IA_MODELO continua mandando.
+const MODELO_PADRAO = "gpt-5.4-mini";
+const ESFORCO_PADRAO = "low";
 const CONSULTAS = new Set(["consultar_vaca", "listar_vacas", "relatorio", "consultar_financeiro", "buscar_vaca"]);
 // consultas cujo texto já vem pronto do banco: deu certo e foi a única ação → vai direto pro produtor
 const PRONTAS = new Set(["consultar_vaca", "relatorio", "consultar_financeiro"]);
@@ -59,7 +62,7 @@ export function criarChamadaOpenAI(p: {
         max_output_tokens: p.maxTokens ?? 6000,
         // store:false — o raciocínio volta criptografado pra seguir nas próximas voltas
         ...(raciocinio
-          ? { reasoning: { effort: p.esforco || "minimal" }, include: ["reasoning.encrypted_content"] }
+          ? { reasoning: { effort: p.esforco || ESFORCO_PADRAO }, include: ["reasoning.encrypted_content"] }
           : {}),
       }),
       signal: AbortSignal.timeout(90_000),
@@ -70,13 +73,14 @@ export function criarChamadaOpenAI(p: {
   };
 }
 
-// "minimal" responde mais rápido (08/12/2026); IA_RACIOCINIO=low volta ao anterior sem mexer no código
+// O gpt-5.4-mini não aceita "minimal" (só none, low, medium, high, xhigh). "low" funciona nos dois;
+// IA_RACIOCINIO=none deixa o WhatsApp mais rápido no 5.4 sem mexer no código.
 const chamarOpenAI: ChamarModelo = (input) =>
   criarChamadaOpenAI({
     instrucoes: REGRAS_AGENTE,
     ferramentas: FERRAMENTAS,
     modelo: process.env.IA_MODELO,
-    esforco: process.env.IA_RACIOCINIO || "minimal",
+    esforco: process.env.IA_RACIOCINIO || ESFORCO_PADRAO,
   })(input);
 
 // ============================================================
