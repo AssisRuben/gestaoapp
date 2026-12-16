@@ -61,7 +61,9 @@ export function ConversasClient({
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState<string | null>(erroInicial);
   const [ocupado, startTransition] = useTransition();
-  const fim = useRef<HTMLDivElement>(null);
+  const caixa = useRef<HTMLDivElement>(null);
+  // a caixa só desce sozinha se o gestor já estava no fim (não puxa quem está lendo mensagem antiga)
+  const colado = useRef(true);
 
   const ontem = useMemo(() => {
     const d = new Date(`${hoje}T12:00:00Z`);
@@ -112,7 +114,9 @@ export function ConversasClient({
 
   const ultimaId = mensagens.at(-1)?.id;
   useEffect(() => {
-    fim.current?.scrollIntoView({ block: "end" });
+    // rola só a caixa das mensagens: scrollIntoView rolava a página inteira a cada mensagem nova
+    const el = caixa.current;
+    if (el && colado.current) el.scrollTop = el.scrollHeight;
   }, [ultimaId]);
 
   const contagem = useMemo(
@@ -168,6 +172,7 @@ export function ConversasClient({
   function abrir(telefone: string) {
     setSelecionada(telefone);
     setMensagens([]);
+    colado.current = true;
     setTexto("");
     setErro(null);
   }
@@ -187,6 +192,7 @@ export function ConversasClient({
     if (!selecionada) return;
     setErro(null);
     const t = texto;
+    colado.current = true; // a própria resposta sempre aparece
     startTransition(async () => {
       const r = await responderConversa(selecionada, t);
       if (r.error) setErro(r.error);
@@ -456,7 +462,14 @@ export function ConversasClient({
                 </p>
               )}
 
-              <div className="flex max-h-[calc(100vh-22rem)] min-h-64 flex-col gap-2 overflow-y-auto rounded-2xl border border-black/[.08] p-3 dark:border-white/[.145]">
+              <div
+                ref={caixa}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  colado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+                }}
+                className="flex max-h-[calc(100vh-22rem)] min-h-64 flex-col gap-2 overflow-y-auto rounded-2xl border border-black/[.08] p-3 dark:border-white/[.145]"
+              >
                 {mensagens.length === 0 && <p className="text-sm text-zinc-500">Carregando...</p>}
                 {mensagens.map((m) => {
                   const humano = m.direcao === "saida" && !!m.autor_nome;
@@ -480,7 +493,6 @@ export function ConversasClient({
                     </div>
                   );
                 })}
-                <div ref={fim} />
               </div>
 
               <form onSubmit={enviar} className="flex flex-col gap-2 sm:flex-row">
