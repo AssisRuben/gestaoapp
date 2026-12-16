@@ -46,6 +46,14 @@ const DIAGNOSTICO_LABEL: Record<string, string> = {
   negativo: "Negativo",
 };
 
+type FiltroDiagnostico = "todas" | "pendente" | "positivo" | "negativo";
+const FILTROS_DIAGNOSTICO: { id: FiltroDiagnostico; rotulo: string }[] = [
+  { id: "todas", rotulo: "Todas" },
+  { id: "pendente", rotulo: "Pendente" },
+  { id: "positivo", rotulo: "Positivo" },
+  { id: "negativo", rotulo: "Negativo" },
+];
+
 const DIAGNOSTICO_CLASSES: Record<string, string> = {
   pendente: "text-zinc-600 dark:text-zinc-400",
   positivo: "text-brand-green font-medium",
@@ -96,6 +104,7 @@ export function ReproducaoClient({
   const temKitDaFazenda = kits.some((k) => !k.com_tecnico);
   const abastecimentosSemKit = abastecimentos.filter((a) => !a.kit_id);
   const [busca, setBusca] = useState("");
+  const [filtroDiagnostico, setFiltroDiagnostico] = useState<FiltroDiagnostico>("todas");
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [coberturaEmEdicao, setCoberturaEmEdicao] = useState<Cobertura | null>(null);
   const [coberturaParaExcluir, setCoberturaParaExcluir] = useState<Cobertura | null>(null);
@@ -180,10 +189,30 @@ export function ReproducaoClient({
     }
   }, [excluirPartoState, mostrarToast]);
 
-  const coberturasFiltradas = useMemo(() => {
+  const coberturasDaBusca = useMemo(() => {
     if (!busca.trim()) return coberturas;
     return coberturas.filter((c) => String(c.vaca.numero_identificacao) === busca.trim());
   }, [coberturas, busca]);
+
+  const contagemDiagnostico = useMemo(() => {
+    const n: Record<FiltroDiagnostico, number> = { todas: coberturasDaBusca.length, pendente: 0, positivo: 0, negativo: 0 };
+    for (const c of coberturasDaBusca) {
+      if (c.diagnostico_prenhez === "pendente" || c.diagnostico_prenhez === "positivo" || c.diagnostico_prenhez === "negativo") {
+        n[c.diagnostico_prenhez]++;
+      }
+    }
+    return n;
+  }, [coberturasDaBusca]);
+
+  const coberturasFiltradas = useMemo(() => {
+    if (filtroDiagnostico === "todas") return coberturasDaBusca;
+    return coberturasDaBusca.filter((c) => c.diagnostico_prenhez === filtroDiagnostico);
+  }, [coberturasDaBusca, filtroDiagnostico]);
+
+  const semCoberturaNoFiltro =
+    coberturas.length === 0
+      ? "Nenhuma cobertura registrada ainda."
+      : "Nenhuma cobertura nesse filtro.";
 
   const partosFiltrados = useMemo(() => {
     if (!busca.trim()) return partos;
@@ -279,13 +308,35 @@ export function ReproducaoClient({
         </button>
       </div>
 
-      <input
-        type="text"
-        placeholder="Buscar por número da vaca..."
-        value={busca}
-        onChange={(e) => setBusca(e.target.value)}
-        className={`w-full sm:max-w-xs ${CAMPO_CLASSES}`}
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <input
+          type="text"
+          placeholder="Buscar por número da vaca..."
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          className={`w-full sm:max-w-xs ${CAMPO_CLASSES}`}
+        />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar coberturas pelo diagnóstico">
+          {FILTROS_DIAGNOSTICO.map((f) => {
+            const ativo = filtroDiagnostico === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFiltroDiagnostico(f.id)}
+                aria-pressed={ativo}
+                className={`rounded-full px-3 py-1 text-sm ${
+                  ativo
+                    ? "bg-reproducao text-white dark:text-zinc-950"
+                    : "bg-reproducao-tint text-reproducao-ink hover:bg-reproducao/20"
+                }`}
+              >
+                {f.rotulo} <span className="tabular-nums opacity-80">{contagemDiagnostico[f.id]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="hidden overflow-x-auto rounded-2xl border bg-surface border-black/[.08] sm:block dark:border-white/[.145]">
         <table className="w-full text-left text-base">
@@ -340,7 +391,7 @@ export function ReproducaoClient({
             {coberturasFiltradas.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-6 text-center text-zinc-600 dark:text-zinc-400">
-                  Nenhuma cobertura registrada ainda.
+                  {semCoberturaNoFiltro}
                 </td>
               </tr>
             )}
@@ -385,7 +436,7 @@ export function ReproducaoClient({
           );
         })}
         {coberturasFiltradas.length === 0 && (
-          <EmptyCard>Nenhuma cobertura registrada ainda.</EmptyCard>
+          <EmptyCard>{semCoberturaNoFiltro}</EmptyCard>
         )}
       </MobileCardList>
 
